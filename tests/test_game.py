@@ -1,6 +1,5 @@
 from pathlib import Path
 import sys,re
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'lib'))
 from lupa.lua53 import LuaRuntime
 from PIL import Image
 path = Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[1])
@@ -52,7 +51,7 @@ function near(x,y) assert(math.abs(x-y)<1e-6*math.max(1,math.abs(y)),tostring(x)
 function fresh() back();files={};start() end
 function reload() state='MENU';start() end
 keys={} tx,ty=0,0
-Controls={read=function()return keys end,check=function(t,k)return t[k] end, readTouch=function()return tx,ty end,readCirclePad=function()return 0,0 end}
+Controls={read=function()return keys end,check=function(t,k)return t[k] end, readTouch=function()return tx,ty end,readCirclePad=function()return 0,stick or 0 end}
 function step(k,x,y)
  keys={} for key in string.gmatch(k or '', '%S+') do keys['KEY_'..key]=true end
  tx,ty=x or 0,y or 0
@@ -65,7 +64,7 @@ function back() step('',260,215) step() assert(state=='MENU',state) end
 """)
 for key in set(re.findall(r'KEY_\w+',src)): lua.globals()[key]=key
 lua.globals().program=lua.compile(src,name='index.lua')
-lua.execute("game=coroutine.create(program); step(); System.wait=function(ms) millis=millis+ms end; for i=1,105 do step() end; assert(state=='MENU' and version=='1.2'); start()")
+lua.execute("game=coroutine.create(program); step(); System.wait=function(ms) millis=millis+ms end; for i=1,105 do step() end; assert(state=='MENU' and version=='1.3'); start()")
 fail=[]
 def test(name,script):
     try: lua.execute(script); print('PASS',name)
@@ -83,19 +82,19 @@ test('touch input',"""local b=COOKIE.count;step('',160,120);step();assert(COOKIE
 test('shoulder hold and release',"""local b=COOKIE.count;local t=getCursorTapAmount();step('L R');step('L R');step();step();assert(math.abs(COOKIE.count-b-2*t)<0.00001 and COOKIE.size==1)""")
 test('shop navigation and purchase',"""STORE.stat=0;status='BUY menu';CURSOR_SUBITEM_INDEX=0;CURSOR_UPGRADE_INDEX=1;loadCursorUpgrades(nil);COOKIE.count=101;local c=CURSOR.count;step('DRIGHT');step();step('A');step();assert(COOKIE.count==1 and CURSOR.count==c and CURSOR_CLICK_MULT==2);step('DLEFT');step();assert(CURSOR_SUBITEM_INDEX==0)""")
 test('full upgrade list and save round-trip',"""CURSOR.count=550;COOKIE.count=1e35;for i=1,#CURSOR_UPGRADES do CURSOR_UPGRADE_INDEX=i;buyCurrentCursorUpgrade();assert(CURSOR_UPGRADES[i].bought) end;local b=getCursorTapAmount();save();loadCursorUpgrades(nil);continue();assert(getCursorTapAmount()==b and CURSOR_UPGRADE_INDEX==15 and COOKIE.count>1e33)""")
-test('1.1 save migration',"""fresh();files[main]='10000#3#12345#30#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#110000000000000#2#';local prior=files[main];reload();assert(COOKIE.count==10000 and CURSOR_CLICK_MULT==4 and CURSOR_UPGRADE_INDEX==2 and files[bak]==prior and files[main]:sub(1,5)=='CC12#');near(CpS,27)""")
-test('irregular frames',"""local b=COOKIE.count;for _,d in ipairs({7,16,25,55,101,796}) do tick(d) end near(COOKIE.count-b,27)""")
+test('1.1 save migration',"""fresh();files[main]='10000#3#12345#30#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#110000000000000#2#';local prior=files[main];reload();assert(COOKIE.count==10000 and CURSOR_CLICK_MULT==4 and CURSOR_UPGRADE_INDEX==2 and files[bak]==prior and files[main]:sub(1,5)=='CC13#');near(Run.raw,27);near(CpS,27*1.04)""")
+test('irregular frames',"""local b=COOKIE.count;for _,d in ipairs({7,16,25,55,101,796}) do tick(d) end near(COOKIE.count-b,27*1.04)""")
 test('save rotation at 60 seconds',"""local original=files[main];tick(58800);assert(files[main]==original);tick(220);assert(files[bak]==original and files[main]~=original and not files[tmp])""")
-test('bulk purchasing and cache',"""fresh();COOKIE.count=1e12;press('START'); assert(Run.bulk==10);local p=0;for i=0,9 do p=p+15*1.15^i end;near(CURSOR.price,p);press('A');assert(CURSOR.count==10);near(CpS,1); press('START');assert(Run.bulk==100);press('DDOWN');press('A');assert(GRANDMA.count==100 and GRANDMA.currency==0);near(CpS,101);press('START');assert(Run.bulk==1);press('Y');near(CpS,201)""")
+test('bulk purchasing and cache',"""fresh();COOKIE.count=1e12;press('START'); assert(Run.bulk==10);local p=0;for i=0,9 do p=p+15*1.15^i end;near(CURSOR.price,p);press('A');assert(CURSOR.count==10);near(CpS,1.02); press('START');assert(Run.bulk==100);press('DDOWN');press('A');assert(GRANDMA.count==100 and GRANDMA.currency==0);near(CpS,101*1.04);press('START');assert(Run.bulk==1);press('Y');near(CpS,201*1.04)""")
 test('partial purchase denied',"""press('START');COOKIE.count=GRANDMA.price-1;local balance=COOKIE.count;press('A');assert(GRANDMA.count==100 and COOKIE.count==balance)""")
-test('sell is single only',"""press('SELECT');press('A');assert(GRANDMA.count==99 and CpS==199);press('SELECT')""")
-test('live stats block trades',"""press('B');local b=COOKIE.count;press('A');press('DDOWN');assert(STORE.stat==1 and Run.stats and COOKIE.count==b);tick(1000);near(COOKIE.count-b,199);press('B');assert(not Run.stats)""")
+test('sell is single only',"""press('SELECT');press('A');assert(GRANDMA.count==99 and Run.raw==199);near(CpS,199*1.04);press('SELECT')""")
+test('live stats block trades',"""press('B');local b=COOKIE.count;press('A');press('DDOWN');assert(STORE.stat==1 and Run.stats and COOKIE.count==b);tick(1000);near(COOKIE.count-b,199*1.04);press('B');assert(not Run.stats)""")
 test('gold spawn and touch',"""fresh();COOKIE.count=1000;press('DDOWN');press('A');near(CpS,1);tick(55000);assert(Run.goldLife>0);step('',Run.gx,Run.gy);step();assert(Run.gold==1 and Run.boost==30 and CpS==3 and Run.taps==0);local b=COOKIE.count;press('X');near(COOKIE.count-b,5);assert(Run.taps==1)""")
 test('bonus split across long frame',"""local b=COOKIE.count;tick(31250);near(COOKIE.count-b,91.25);assert(CpS==1 and getCursorTapAmount()==1)""")
 test('expired golden cookie',"""Run.nextGold=1;tick(1100);assert(Run.goldLife>0);tick(14001);step('',Run.gx,Run.gy);step();assert(Run.gold==1 and Run.boost==0)""")
 test('offline credit and persisted stats',"""Run.boost=25;back();hour=13;local b=COOKIE.count;start();near(COOKIE.count-b,900);assert(Run.gold==1 and Run.taps==1 and Run.boost==0 and Run.away==900 and Run.played>100);reload();near(COOKIE.count-b,900)""")
-test('offline cap and backwards clock',"""back();day=20;start();near(Run.credited,7200);local saved=COOKIE.count;day=19;reload();assert(Run.credited==0);back();day=20;start();near(COOKIE.count,saved)""")
-test('year rollover',"""day=31;month=12;hour=23;minute=59;second=50;back();year=2027;month=1;day=1;hour=0;minute=0;second=10;start();near(Run.credited,5)""")
+test('offline cap and backwards clock',"""back();day=20;start();near(Run.credited,7200*1.02);local saved=COOKIE.count;day=19;reload();assert(Run.credited==0);back();day=20;start();near(COOKIE.count,saved)""")
+test('year rollover',"""day=31;month=12;hour=23;minute=59;second=50;back();year=2027;month=1;day=1;hour=0;minute=0;second=10;start();near(Run.credited,5*1.02)""")
 test('corrupt primary recovers backup',"""COOKIE.count=7777;assert(save());COOKIE.count=9999;assert(save());files[main]=files[main]:gsub('9999','8989');reload();near(COOKIE.count,7777);assert(not Run.saveFailed and files[main])""")
 test('short write protected',"""local prev=files[main];badWrite=true;assert(not save());badWrite=false;assert(files[main]==prev and Run.saveFailed);assert(save())""")
 test('interrupted file rotation',"""COOKIE.count=123456;noMove=tmp;assert(not save());assert(files[bak] and files[tmp]);noMove=nil;reload();near(COOKIE.count,123456);assert(files[main] and not files[tmp])""")
@@ -104,29 +103,31 @@ test('reset clears all slots',"""back();step('',122,125);step();assert(state=='O
 test('round trip all eight producers',"""
 COOKIE.count=1e23
 press('START')
-for i,c in ipairs(Run.buildings) do
+for i=1,8 do
+  local c=Run.buildings[i]
   if i>1 then press('DDOWN') end
   press('A')
   assert(c.count==10)
 end
 local expected=10*(0.1+1+8+47+260+1400+7800+44000)
-near(CpS,expected)
+near(Run.raw,expected);near(CpS,expected*1.04)
 back()
 start()
-for i,c in ipairs(Run.buildings) do
+for i=1,8 do
+  local c=Run.buildings[i]
   assert(c.count==10)
   if i>1 then assert(c.currency==i-2) end
 end
-near(CpS,expected)
+near(Run.raw,expected);near(CpS,expected*1.04)
 """)
 test('CPS on cursor and building upgrades',"""
-local base=CpS
+local base=Run.raw
 press('DRIGHT');press('A')
-near(CpS,base+1)
+near(Run.raw,base+1)
 press('DLEFT');press('Y')
-near(CpS,base+3)
+near(Run.raw,base+3)
 press('DDOWN');press('Y')
-near(CpS,base+13)
+near(Run.raw,base+13)
 """)
 test('zero buildings still benefit from gold',"""
 fresh()
@@ -152,5 +153,92 @@ for i=1,15 do
   near(COOKIE.count,b)
 end
 """)
+test('migrate 1.2 with existing statistics and cursor perks',"""
+fresh()
+function seal(body)
+  local n=1
+  for i=1,#body do n=(n*31+body:byte(i))%65521 end
+  return body..'#'..n
+end
+local legacy=seal('CC12#4000#3#12345#30#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#110000000000000#2#0#105#3#300#900')
+files[main]=legacy;reload()
+assert(files[bak]==legacy and files[main]:sub(1,5)=='CC13#')
+assert(Run.taps==105 and Run.gold==3 and Run.played==300 and Run.away==900)
+assert(Run.awardCount==4 and CURSOR_UPGRADE_INDEX==2 and CURSOR_CLICK_MULT==4)
+near(CpS,27*1.08)
+reload();near(CpS,27*1.08)
+""")
+test('milk is permanent after selling and additive',"""
+fresh();COOKIE.count=1e10;press('START');press('A')
+near(CpS,1.02);press('SELECT');press('A')
+assert(CURSOR.count==9 and Run.awardCount==1)
+back();start();near(CpS,0.9*1.02)
+Run.taps=99;press('L');near(CpS,0.9*1.04)
+assert(getCursorTapAmount()==1)
+tick(56000);step('',Run.gx,Run.gy);step()
+near(CpS,0.9*1.04*3);assert(getCursorTapAmount()==5)
+tick(30000);near(CpS,0.9*1.04)
+""")
+test('stats pages wrap and shop stays locked',"""
+fresh();COOKIE.count=1e10;press('B')
+for i=1,4 do press('DRIGHT');assert(Run.page==i);press('Y');press('A') end
+press('DDOWN');assert(Run.page==0);press('DLEFT');assert(Run.page==4)
+assert(COOKIE.count==1e10 and Run.owned==0)
+press('B');assert(not Run.stats and STORE.stat==0)
+""")
+test('circle pad pages and facility previews',"""
+fresh();stick=-100;step();step();assert(STORE.stat==5)
+stick=0;step();press('DRIGHT');assert(Run.preview)
+for i=1,25 do press('DDOWN') end
+assert(STORE.stat==19);press('DLEFT');assert(not Run.preview)
+stick=100;step();stick=0;step();assert(STORE.stat==14)
+""")
+test('tier gates and no accidental Y repeat',"""
+fresh();COOKIE.count=1e12;press('DDOWN');press('Y');assert(GRANDMA.upgrade==1)
+press('A');step('Y');step('Y');step();press('Y');assert(GRANDMA.upgrade==2)
+for i=1,4 do press('A') end
+COOKIE.count=4999;press('Y');assert(GRANDMA.upgrade==2)
+COOKIE.count=5000;press('Y');assert(GRANDMA.upgrade==4 and COOKIE.count==0)
+""")
+test('all 100 shop upgrades and all twenty buildings persist',"""
+fresh();COOKIE.count=1e45;press('START');press('START')
+for i=1,20 do
+  if i>1 then press('DDOWN') end
+  press('A')
+  local c=Run.buildings[i]
+  assert(c.count==100 and c.rate>0)
+  local initial=c.rate
+  for j=1,5 do press('Y');near(c.rate,initial*2^j) end
+  local bank=COOKIE.count;press('Y');assert(bank==COOKIE.count and c.level==5)
+end
+assert(Run.tiers==100 and Run.types==20 and Run.owned==2000)
+assert(Run.awardCount==9 and getNonCursorOwned()==1900)
+local before=CpS;back();start();near(CpS,before)
+for i,c in ipairs(Run.buildings) do assert(c.count==100 and c.upgrade==32) end
+press('DRIGHT');CURSOR_UPGRADE_INDEX=4;CURSOR_SUBITEM_INDEX=4;press('A')
+near(getCursorTapAmount(),32+190)
+near(CpS,before+190*100*1.18)
+""")
+test('complete all goals and retain milk after reload',"""
+COOKIE.total=1e25;Run.taps=10000;Run.gold=50;Run.away=1e6
+CURSOR.count=550
+for i=1,15 do CURSOR_UPGRADE_INDEX=i;buyCurrentCursorUpgrade() end
+step();assert(Run.awardCount==24);near(Run.milk,1.48)
+near(CpS,Run.raw*1.48)
+back();start();assert(Run.awardCount==24);near(CpS,Run.raw*1.48)
+""")
+test('invalid achievement flags and new multipliers rejected',"""
+local body=files[main]:match('^(.*)#%d+$')
+local valid=files[main]
+for _,broken in ipairs({body:sub(1,-2)..'x',body:sub(1,-2),body:gsub('#32#([01]+)$','#3#%1',1)..''}) do
+  files={[main]=seal(broken),[bak]=valid}
+  reload();assert(Run.awardCount==24 and files[main]==valid and not Run.readOnly)
+end
+""")
+test('reset clears milk, goals and late buildings',"""
+back();step('',122,125);step();step('',120,92);step();step('',140,135);step();start()
+assert(Run.awardCount==0 and Run.milk==1 and Run.owned==0 and Run.tiers==0 and CpS==0)
+""")
+
 test('shared fallback cleanup',"""freefunction()""")
 if fail:sys.exit(1)

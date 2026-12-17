@@ -52,15 +52,6 @@ function normalizeCookieValues()
 	COOKIE.total = sanitizeNumber(COOKIE.total)
 end
 
-COOKIE = {size=1,count=0,total=0,tableone={},tabletwo={},upgrade=1}
-GRANDMA = {price = 100,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
-CURSOR = {price = 15,count=0,rot=0,speed=0.008,currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
-FARM = {price = 1000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
-MINE = {price = 12000,count=0,random={},currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
-FACTORY = {price = 130000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
-BANK = {price = 1400000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
-TEMPLE = {price = 20000000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
-WIZARDTWR = {price = 330000000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1}
 CURSOR_CLICK_MULT = 1
 CURSOR_FINGER_MULT = 0
 CURSOR_SUBITEM_INDEX = 0
@@ -90,8 +81,6 @@ end
 glyph_l = {}
 glyph_r = {}
 glyph_w = {}
-NowPrice = 0
-Abig = nil
 function g_init(char, l, r) --this saves to an array the left and right pixels, as well as the width of each character, and the character's string is the index
     glyph_l[char] = l
     glyph_r[char] = r
@@ -139,21 +128,6 @@ g_init(' ',580,581)
 g_init(':',555,561)
 g_init('-',569,580)
 g_init('#',582,599)
-function UPGRADEMENU(a,num,price,levelofup)
-	if STORE.stat == num then
-		gpu_drawtext(291,40,"x2",white)
-		Graphics.drawPartialImage(256, 47, 0+num*24, 0+levelofup*24, 24, 24, icons)
-		if COOKIE.count<price then
-			Graphics.drawImage(250, 41, frameupgrade2)
-			gpu_drawtext(291,58,formatNumberCompact(price),red)
-			elseif COOKIE.count>=price then
-			Graphics.drawImage(250, 41, frameupgrade)
-			gpu_drawtext(291,58,formatNumberCompact(price),green)
-		end
-		NowPrice = price
-		Abig = a
-	end
-end
 function gpu_drawtext(x, y, text, font_color)
     local text_u = string.upper(text) --my font system is caps-only.
     local i_str=0 --the current position in the string
@@ -179,10 +153,10 @@ titlecreckeryop= Graphics.loadImage(System.currentDirectory().."data/titlecrecke
 menutitle= Graphics.loadImage(System.currentDirectory().."data/menutitle.png")
 menugradient= Graphics.loadImage(System.currentDirectory().."data/menugradient.png")
 gradient2= Graphics.loadImage(System.currentDirectory().."data/gradient2.png")
-BackgroundTop = Graphics.loadImage(System.currentDirectory().."data/backgroundtop.png")
+
 BackgroundBottom = Graphics.loadImage(System.currentDirectory().."data/backgroundbottom.png")
 BackgroundTop1 = Graphics.loadImage(System.currentDirectory().."data/backgroundtop1.png")
-allsoldbanner = Graphics.loadImage(System.currentDirectory().."data/allsoldbanner.png")
+
 backON = Graphics.loadImage(System.currentDirectory().."data/backON.png")
 backOFF= Graphics.loadImage(System.currentDirectory().."data/backOFF.png")
 exitON = Graphics.loadImage(System.currentDirectory().."data/exitON.png")
@@ -197,20 +171,16 @@ resetON = Graphics.loadImage(System.currentDirectory().."data/resetON.png")
 resetOFF = Graphics.loadImage(System.currentDirectory().."data/resetOFF.png")
 resetNET = Graphics.loadImage(System.currentDirectory().."data/resetNET.png")
 AUTHORTEXT = Graphics.loadImage(System.currentDirectory().."data/AUTHOR.png")
-frameus = Graphics.loadImage(System.currentDirectory().."data/frameus.png")
+
 cookieshower = Graphics.loadImage(System.currentDirectory().."data/cookieShower1.png")
-sellborder = Graphics.loadImage(System.currentDirectory().."data/sellborder.png")
-icons = Graphics.loadImage(System.currentDirectory().."data/icons.png")
-frameupgrade = Graphics.loadImage(System.currentDirectory().."data/frameupgrade.png")
-frameupgrade2 = Graphics.loadImage(System.currentDirectory().."data/frameupgrade2.png")
-controls = Graphics.loadImage(System.currentDirectory().."data/controls.png")
+
 SAVESYSTEM = 0
 cookieshowery = 0
 backx=0
 backy=0
 rota=255
 rotanum = 0
-version="1.2"
+version="1.3"
 Sound.init()
 function loadmusic()
 	bgm = Sound.openOgg(System.currentDirectory().."data/bgm.ogg", false)
@@ -224,10 +194,6 @@ function loadall()
 	Cookie = Graphics.loadImage(System.currentDirectory().."data/cookie.png")
 	Shine = Graphics.loadImage(System.currentDirectory().."data/shine.png")
 	Gradient = Graphics.loadImage(System.currentDirectory().."data/Gradient.png")
-	StoreHead = Graphics.loadImage(System.currentDirectory().."data/storehead.png")
-	ButtonsSheet = Graphics.loadImage(System.currentDirectory().."data/ButtonsSheet.png")
-	pressed = Graphics.loadImage(System.currentDirectory().."data/pressed.png")
-	favicon = Graphics.loadImage(System.currentDirectory().."data/favicon.png")
 	cursor = Graphics.loadImage(System.currentDirectory().."data/cursor.png")
 	ObjectsSheet = Graphics.loadImage(System.currentDirectory().."data/ObjectsSheet.png")
 	BackgroundSprites= Graphics.loadImage(System.currentDirectory().."data/BackgroundSprites.png")
@@ -242,11 +208,9 @@ MENU={stat=1,max=3,"New Game","Options","Exit"}
 justcurrency = 0
 COOKIE = {size=1,count=0,total=0}
 TOUCHes = {}
-STORE={x = 250,y = 86,stat = 0,max = 7}
+STORE={stat=0}
 Shade=Color.new(250,250,250,100)
 CpS=0
-CpSCursor=0
-BACK={x=0,y=64}
 holdtoexit = 0
 startloading=0
 TOUCHALTER=0
@@ -258,10 +222,6 @@ function freefunction()
 	Graphics.freeImage(Cookie)
 	Graphics.freeImage(Shine)
 	Graphics.freeImage(Gradient)
-	Graphics.freeImage(StoreHead)
-	Graphics.freeImage(ButtonsSheet)
-	Graphics.freeImage(pressed)
-	Graphics.freeImage(favicon)
 	for i=1,#CURSOR_UPGRADE_ICONS do
 		if CURSOR_UPGRADE_ICONS[i] ~= nil and CURSOR_UPGRADE_ICONS[i] ~= cursor then
 			Graphics.freeImage(CURSOR_UPGRADE_ICONS[i])
@@ -273,7 +233,9 @@ function freefunction()
 	Graphics.freeImage(BackgroundSprites)
 end
 function getNonCursorOwned()
-	return GRANDMA.count + FARM.count + MINE.count + FACTORY.count + BANK.count + TEMPLE.count + WIZARDTWR.count
+	local count=0
+	for i=2,#Run.buildings do count=count+Run.buildings[i].count end
+	return count
 end
 function getCursorTapAmount()
 	local amount = 1 * CURSOR.upgrade * CURSOR_CLICK_MULT
@@ -304,7 +266,7 @@ function applyCursorUpgradeEffect(up)
 		CURSOR_CLICK_MULT = CURSOR_CLICK_MULT * up.mult
 	elseif up.kind == "FINGER_BASE" then
 		if CURSOR_FINGER_MULT == 0 then
-			CURSOR_FINGER_MULT = 1
+			CURSOR_FINGER_MULT = 1.0
 		end
 	elseif up.kind == "FINGER_MULT" then
 		if CURSOR_FINGER_MULT > 0 then
@@ -367,9 +329,9 @@ function buyCurrentCursorUpgrade()
 	refreshProduction()
 end
 function registerTapCookies(amount, x, y)
-	Run.taps=Run.taps+1
-	COOKIE.count = COOKIE.count + amount
-	COOKIE.total = COOKIE.total + amount
+	Run.taps=Run.taps+1.0
+	COOKIE.count = sanitizeNumber(COOKIE.count + amount)
+	COOKIE.total = sanitizeNumber(COOKIE.total + amount)
 	table.insert(TAP_POPUPS, {
 		amount = amount,
 		x = x,
@@ -425,62 +387,6 @@ function Cursor()
 		Graphics.drawRotateImage(160, 120, cursor,-(CURSOR.rot+pi/4*i))
 	end
 end
-function BUFF(a,num,quan,b,k)
-	local c = a
-	if c.count<=quan and c.count>0 then
-		for i=1, c.count do
-			if i<=quan then
-				Graphics.drawPartialImage(b+k*(i-1),12+BACK.y+71*c.currency-4, num, 0, 50, 50, ObjectsSheet)
-			end
-		end
-		elseif c.count>quan then
-		for i=1,quan do
-			Graphics.drawPartialImage(b+k*(i-1),12+BACK.y+71*c.currency-4, num, 0, 50, 50, ObjectsSheet)
-		end
-		elseif c.count==0 then
-		Graphics.drawImage(81,17+BACK.y+71*c.currency,allsoldbanner)
-	end
-end
-function BUYMENU(a,num,high)
-	local c = a
-	if status=="BUY menu" and COOKIE.count >= c.price  then
-		Graphics.drawPartialImage(STORE.x, STORE.y+high, 150, high, 150, 33, ButtonsSheet)
-		elseif status=="SELL menu" and c.count>0 then
-		Graphics.drawPartialImage(STORE.x, STORE.y+high, 150, high, 150, 33, ButtonsSheet)
-		Graphics.drawImage(STORE.x, STORE.y+high,sellborder)
-		elseif COOKIE.total >= num and COOKIE.count<c.price or (status=="SELL menu" and c.count==0 and COOKIE.total > num) then
-		Graphics.drawPartialImage(STORE.x, STORE.y+high, 150, high, 150, 33, ButtonsSheet,Shade)
-		elseif COOKIE.total < num then
-		Graphics.drawPartialImage(STORE.x, STORE.y+high, 0, high, 150, 33, ButtonsSheet,Shade)
-	end
-end
-function drawCursorSubitemInStore()
-	if CURSOR_SUBITEM_INDEX <= 0 then return end
-	local up = CURSOR_UPGRADES[CURSOR_SUBITEM_INDEX]
-	if up == nil then return end
-	local rowY = STORE.y
-	local canBuy = isCursorUpgradeBuyable(up)
-	if canBuy then
-		Graphics.drawPartialImage(STORE.x, rowY, 150, 0, 150, 33, ButtonsSheet)
-	else
-		Graphics.drawPartialImage(STORE.x, rowY, 150, 0, 150, 33, ButtonsSheet,Shade)
-	end
-	if up.bought then
-		Graphics.drawImage(STORE.x, rowY, sellborder)
-	end
-	local upIcon = CURSOR_UPGRADE_ICONS[CURSOR_SUBITEM_INDEX]
-	if upIcon == nil then upIcon = cursor end
-	local iconW = Graphics.getImageWidth(upIcon)
-	local iconH = Graphics.getImageHeight(upIcon)
-	local scale = 1
-	if iconW > 0 and iconH > 0 then
-		local maxSide = iconW
-		if iconH > maxSide then maxSide = iconH end
-		scale = 24 / maxSide
-	end
-	Graphics.fillRect(STORE.x+4, STORE.x+30, rowY+4, rowY+28, Color.new(20,20,20,180))
-	Graphics.drawImageExtended(STORE.x+17, rowY+16, 0, 0, iconW, iconH, 0, scale, scale, upIcon)
-end
 -- The game timer is in milliseconds. Only SD saves need a calendar date.
 local function clockSeconds()
 	local _,d,m,y = System.getDate()
@@ -496,55 +402,140 @@ local function pressedOnce(key)
 	return Controls.check(pad,key) and not Controls.check(oldpad,key)
 end
 
-local prices = {15,100,1000,12000,130000,1400000,20000000,330000000}
-local rates = {0,1,8,47,260,1400,7800,44000}
+-- Stable save order. name, initial price, production per unit, pixel emblem.
+local catalog={
+	{"Cursor",15,0,{16,24,28,24,4}},
+	{"Grandma",100,1,{14,31,21,14,27}},
+	{"Farm",1000,8,{4,21,14,4,31}},
+	{"Mine",12000,47,{14,17,21,21,21}},
+	{"Factory",130000,260,{1,5,15,31,21}},
+	{"Bank",1400000,1400,{4,14,31,21,31}},
+	{"Temple",20000000,7800,{4,14,4,14,31}},
+	{"Wizard Tower",330000000,44000,{4,14,31,10,14}},
+	{"Star Freighter",4.8e9,2.6e5,{4,14,10,31,10}},
+	{"Alchemy Lab",7.2e10,1.55e6,{14,4,10,17,31}},
+	{"Dusk Gate",1.1e12,9.6e6,{14,17,21,17,27}},
+	{"Time Loom",1.8e13,6.4e7,{31,10,4,10,31}},
+	{"Antimatter",3.2e14,4.8e8,{17,10,31,10,17}},
+	{"Prism Mill",6e15,4e9,{4,10,21,17,31}},
+	{"Lucky Wheel",1.2e17,3.6e10,{14,21,27,21,14}},
+	{"Fractal Kiln",2.6e18,3.6e11,{21,14,31,14,21}},
+	{"Byte Works",6.2e19,4e12,{10,31,10,31,10}},
+	{"Pocket Cosmos",1.6e21,5e13,{14,17,31,17,14}},
+	{"Dream Oven",4.5e22,7e14,{6,12,25,15,6}},
+	{"Mirror Bakery",1.4e24,1.1e16,{27,21,21,21,27}}
+}
+local needs={1,5,25,50,100}
+local costs={10,50,500,50000,500000}
+local cursorNeeds={1,1,10,20,40}
+local cursorCosts={100,500,10000,100000,10000000}
+local levels={[1]=0,[2]=1,[4]=2,[8]=3,[16]=4,[32]=5}
+
+-- Achievement positions are saved as bits. Append new milestones at the end.
+local goals={
+	{"Baked","baked",1000},{"Baked","baked",1e6},{"Baked","baked",1e9},
+	{"Baked","baked",1e12},{"Baked","baked",1e18},{"Baked","baked",1e24},
+	{"Taps","taps",100},{"Taps","taps",1000},{"Taps","taps",10000},
+	{"Gold caught","gold",3},{"Gold caught","gold",15},{"Gold caught","gold",50},
+	{"Buildings","owned",10},{"Buildings","owned",100},{"Buildings","owned",500},
+	{"Types owned","types",5},{"Types owned","types",12},{"Types owned","types",20},
+	{"Shop upgrades","tiers",5},{"Shop upgrades","tiers",25},{"Shop upgrades","tiers",100},
+	{"Cursor perks","perks",5},{"Cursor perks","perks",15},{"Earned away","away",1e6}
+}
 local function beginSession()
-	Run = {buildings={CURSOR,GRANDMA,FARM,MINE,FACTORY,BANK,TEMPLE,WIZARDTWR},
-		taps=0,gold=0,played=0,away=0,credited=0,stamp=0,bulk=1,stats=false,
-		autosave=0,boost=0,nextGold=math.random(35,55),goldLife=0,noticeTime=0}
-	STORE.stat,STORE.y,BACK.y=0,86,62
+	Run = {buildings={},awards={},awardCount=0,page=0,taps=0,gold=0,played=0,
+		away=0,credited=0,stamp=0,bulk=1,stats=false,autosave=0,boost=0,
+		nextGold=math.random(35,55),goldLife=0,noticeTime=0}
+	for i,def in ipairs(catalog) do
+		Run.buildings[i]={name=def[1],count=0,currency=-1,upgrade=1,avupgrade=0}
+	end
+	CURSOR,GRANDMA,FARM,MINE,FACTORY,BANK,TEMPLE,WIZARDTWR=table.unpack(Run.buildings,1,8)
+	CURSOR.rot,CURSOR.speed=0,0.008
+	STORE.stat,STORE.max=0,#catalog-1
 	status="BUY menu"
 	TOUCHYstatus="NOT PRESSED"
 end
 
 local function refreshPrices()
 	for i,c in ipairs(Run.buildings) do
-		local unit=prices[i]*1.15^c.count
+		local base=catalog[i][2]
+		local unit=base*1.15^c.count
 		c.price=Run.bulk==1 and unit or unit*((1.15^Run.bulk-1)/0.15)
-		c.sellprice=c.count>0 and math.ceil(prices[i]*1.15^(c.count-1)/2) or 0
+		c.sellprice=c.count>0 and math.ceil(base*1.15^(c.count-1)/2) or 0
+	end
+end
+
+local function checkGoals()
+	Run.baked=COOKIE.total
+	local previous=Run.awardCount
+	for i,g in ipairs(goals) do
+		if not Run.awards[i] and Run[g[2]]>=g[3] then
+			Run.awards[i]=true
+			Run.awardCount=Run.awardCount+1
+			Run.lastAward=g[1].."  "..formatNumberCompact(g[3])
+			Run.flashUntil=Run.played+4
+		end
+	end
+	if previous~=Run.awardCount or not Run.base then
+		Run.milk=1+Run.awardCount*0.02
+		Run.base=sanitizeNumber(Run.raw*Run.milk)
+		CpS=Run.base*(Run.boost>0 and 3 or 1)
 	end
 end
 
 function refreshProduction()
-	local cps=getCursorPerCursorCps()*CURSOR.count
-	for i=2,8 do
-		local c=Run.buildings[i]
-		cps=cps+rates[i]*c.count*c.upgrade
+	Run.raw,Run.owned,Run.types,Run.tiers,Run.perks=0,0,0,0,0
+	for i,c in ipairs(Run.buildings) do
+		c.rate=i==1 and getCursorPerCursorCps() or catalog[i][3]*1.0*c.upgrade
+		Run.raw=Run.raw+c.rate*c.count
+		Run.owned=Run.owned+c.count
+		if c.count>0 then Run.types=Run.types+1 end
+		c.level=levels[c.upgrade]
+		c.avupgrade=c.level -- field retained for legacy saves
+		Run.tiers=Run.tiers+c.level
+		local tier=c.level+1
+		c.need=(i==1 and cursorNeeds or needs)[tier]
+		if c.need then
+			local base=i==3 and 1100 or catalog[i][2] -- legacy farm pricing
+			c.cost=i==1 and cursorCosts[tier] or base*1.0*costs[tier]
+			if c.count>=c.need then c.avupgrade=tier end
+		end
 	end
-	Run.base=sanitizeNumber(cps)
-	CpS=Run.base*(Run.boost>0 and 3 or 1)
+	for _,up in ipairs(CURSOR_UPGRADES) do
+		if up.bought then Run.perks=Run.perks+1 end
+	end
+	Run.base=nil
+	checkGoals()
 end
 
 local function trade()
-	if not pressedOnce(KEY_A) or CURSOR_SUBITEM_INDEX>0 then return end
 	local c=Run.buildings[STORE.stat+1]
-	if status=="BUY menu" then
-		if COOKIE.count<c.price then return end
-		COOKIE.count=COOKIE.count-c.price
-		c.count=c.count+Run.bulk
-		if c.currency==-1 and STORE.stat>0 then
-			c.currency=justcurrency
-			justcurrency=justcurrency+1
+	if pressedOnce(KEY_A) then
+		if status=="BUY menu" then
+			if COOKIE.count<c.price then return end
+			COOKIE.count=COOKIE.count-c.price
+			c.count=c.count+Run.bulk
+			if c.currency==-1 and STORE.stat>0 and STORE.stat<8 then
+				c.currency=justcurrency
+				justcurrency=justcurrency+1
+			end
+		else
+			if c.count<1 then return end
+			c.count=c.count-1
+			COOKIE.count=sanitizeNumber(COOKIE.count+c.sellprice)
 		end
+		refreshPrices()
+	elseif pressedOnce(KEY_Y) and status=="BUY menu" and c.need
+		and c.avupgrade>c.level and COOKIE.count>=c.cost then
+		COOKIE.count=COOKIE.count-c.cost
+		c.upgrade=c.upgrade*2
 	else
-		if c.count<1 then return end
-		c.count=c.count-1
-		COOKIE.count=COOKIE.count+c.sellprice
+		return
 	end
-	refreshPrices()
 	refreshProduction()
-	Graphics.drawImage(STORE.x,STORE.y+33*STORE.stat,pressed)
 end
+
+
 
 local function earn(amount)
 	COOKIE.count=sanitizeNumber(COOKIE.count+amount)
@@ -619,12 +610,14 @@ end
 
 -- Positions 1..36 mirror the original saves. The header and checksum distinguish
 -- a damaged new save from an older record with fewer fields.
+-- 42..65 store count and multiplier pairs. 66 stores achievement flags.
 local function encode(stamp)
 	local fields={COOKIE.count,GRANDMA.count,COOKIE.total,CURSOR.count,FARM.count,MINE.count,
 		GRANDMA.currency,FARM.currency,MINE.currency,justcurrency,
 		FACTORY.count,FACTORY.currency,BANK.count,BANK.currency,
 		TEMPLE.count,TEMPLE.currency,WIZARDTWR.count,WIZARDTWR.currency}
-	for i,c in ipairs(Run.buildings) do
+	for i=1,8 do
+		local c=Run.buildings[i]
 		fields[18+i]=c.upgrade
 		fields[26+i]=c.avupgrade
 	end
@@ -635,16 +628,25 @@ local function encode(stamp)
 	fields[39]=Run.gold
 	fields[40]=Run.played
 	fields[41]=Run.away
+	for i=9,#catalog do
+		local c=Run.buildings[i]
+		fields[#fields+1]=c.count
+		fields[#fields+1]=c.upgrade
+	end
+	local bits={}
+	for i=1,#goals do bits[i]=Run.awards[i] and "1" or "0" end
+	fields[66]=table.concat(bits)
 	for i,v in ipairs(fields) do
 		if type(v)=="number" then fields[i]=string.format("%.17g",v) end
 	end
-	local body="CC12#"..table.concat(fields,"#")
+	local body="CC13#"..table.concat(fields,"#")
 	return body.."#"..checksum(body)
 end
 
 local function decode(raw)
 	if not raw then return nil end
-	local legacy=raw:sub(1,5)~="CC12#"
+	local prefix=raw:sub(1,5)
+	local legacy=prefix~="CC12#" and prefix~="CC13#"
 	if not legacy then
 		local body,hash=raw:match("^(.*)#(%d+)$")
 		if not body or hash~=checksum(body) then return nil end
@@ -652,7 +654,10 @@ local function decode(raw)
 	end
 	local f={}
 	for v in (raw:gsub("#$","").."#"):gmatch("([^#]*)#") do
-		if #f==34 then
+		if #f==65 then
+			if #v~=#goals or v:find("[^01]") then return nil end
+			f[66]=v
+		elseif #f==34 then
 			if #v~=#CURSOR_UPGRADES or v:find("[^01]") then return nil end
 			f[35]=v
 		else
@@ -663,7 +668,7 @@ local function decode(raw)
 	end
 	if legacy then
 		if #f~=34 and #f~=36 then return nil end
-	elseif #f~=41 then return nil end
+	elseif #f~=(prefix=="CC13#" and 66 or 41) then return nil end
 	if f[1]<0 or f[3]<0 then return nil end
 	for _,i in ipairs({2,4,5,6,11,13,15,17}) do
 		if f[i]<0 or f[i]>5000 or f[i]%1~=0 then return nil end
@@ -676,7 +681,15 @@ local function decode(raw)
 		if f[i]<(i<=26 and 1 or 0) or f[i]>32 or f[i]%1~=0 then return nil end
 	end
 	if f[36] and (f[36]<1 or f[36]>#CURSOR_UPGRADES or f[36]%1~=0) then return nil end
-	for i=37,#f do if f[i]<0 then return nil end end
+	for i=19,26 do if not levels[f[i]] then return nil end end
+	if not legacy then
+		for i=37,41 do if f[i]<0 then return nil end end
+	end
+	if f[66] then
+		for i=42,64,2 do
+			if f[i]<0 or f[i]>5000 or f[i]%1~=0 or not levels[f[i+1]] then return nil end
+		end
+	end
 	return f
 end
 
@@ -727,6 +740,7 @@ end
 function save()
 	Run.autosave=0
 	if Run.readOnly then return false end
+	checkGoals()
 	local ok=pcall(writeSave)
 	Run.saveFailed=not ok
 	return ok
@@ -753,7 +767,23 @@ function continue()
 			local c=Run.buildings[i]
 			c.count,c.currency=f[i*2+1],f[i*2+2]
 		end
-		for i,c in ipairs(Run.buildings) do c.upgrade,c.avupgrade=f[18+i],f[26+i] end
+		for i=1,8 do
+			local c=Run.buildings[i]
+			c.upgrade,c.avupgrade=f[18+i],f[26+i]
+		end
+		if f[66] then
+			for i=9,#catalog do
+				local c=Run.buildings[i]
+				local offset=42+(i-9)*2
+				c.count,c.upgrade=f[offset],f[offset+1]
+			end
+			for i=1,#goals do
+				if f[66]:sub(i,i)=="1" then
+					Run.awards[i]=true
+					Run.awardCount=Run.awardCount+1
+				end
+			end
+		end
 		loadCursorUpgrades(f[35])
 		CURSOR_UPGRADE_INDEX=f[36] or 1
 		CURSOR_SUBITEM_INDEX=0
@@ -765,11 +795,12 @@ function continue()
 	if f and Run.stamp>0 and now>Run.stamp then
 		Run.credited=Run.base*0.25*math.min(now-Run.stamp,8*3600)
 		earn(Run.credited)
-		Run.away=Run.away+Run.credited
+		Run.away=sanitizeNumber(Run.away+Run.credited)
+		checkGoals()
 		if Run.credited>0 then notifyPlayer("AWAY  "..formatRateCompact(Run.credited),8) end
 	end
 	if f and path~=SAVE then notifyPlayer("SAVE RESTORED",6) end
-	if f and (Run.credited>0 or not f[37] or path~=SAVE) then save() end
+	if f and (Run.credited>0 or not f[66] or path~=SAVE) then save() end
 	Timer.reset(timer)
 	Run.lastTick=0
 end
@@ -781,21 +812,56 @@ local function updateGame()
 	if Run.autosave>=60 then
 		if save() then notifyPlayer("SAVED",1.4) end
 	end
+	collectGold()
 	if pressedOnce(KEY_B) then
 		Run.stats=not Run.stats
-		Abig=nil
+		Run.page=0
+		return
 	end
-	if not Run.stats and pressedOnce(KEY_SELECT) then
+	if Run.stats then
+		local pages=1+math.ceil(#goals/6)
+		if pressedOnce(KEY_DRIGHT) or pressedOnce(KEY_DDOWN) then Run.page=(Run.page+1)%pages end
+		if pressedOnce(KEY_DLEFT) or pressedOnce(KEY_DUP) then Run.page=(Run.page-1)%pages end
+		return
+	end
+	if pressedOnce(KEY_SELECT) then
 		status=status=="BUY menu" and "SELL menu" or "BUY menu"
-		Abig=nil
+		return
 	end
-	if not Run.stats and status=="BUY menu" and CURSOR_SUBITEM_INDEX==0 and pressedOnce(KEY_START) then
+	if status=="BUY menu" and CURSOR_SUBITEM_INDEX==0 and pressedOnce(KEY_START) then
 		Run.bulk=Run.bulk==1 and 10 or (Run.bulk==10 and 100 or 1)
 		refreshPrices()
 	end
-	collectGold()
+	local move=0
+	if pressedOnce(KEY_DUP) then move=-1 elseif pressedOnce(KEY_DDOWN) then move=1 end
+	if math.abs(STICKy)<40 then Run.stick=false
+	elseif not Run.stick and math.abs(STICKy)>80 then
+		move=STICKy>0 and -5 or 5
+		Run.stick=true
+	end
+	if move~=0 then
+		STORE.stat=math.max(0,math.min(STORE.max,STORE.stat+move))
+		if STORE.stat==0 then Run.preview=false end
+		CURSOR_SUBITEM_INDEX=0
+		return
+	end
+	if pressedOnce(KEY_DLEFT) or pressedOnce(KEY_DRIGHT) then
+		if STORE.stat>0 then
+			Run.preview=not Run.preview
+			return
+		end
+		if CURSOR_SUBITEM_INDEX==0 then CURSOR_SUBITEM_INDEX=CURSOR_UPGRADE_INDEX
+		elseif pressedOnce(KEY_DLEFT) then CURSOR_SUBITEM_INDEX=CURSOR_SUBITEM_INDEX-1
+		else CURSOR_SUBITEM_INDEX=math.min(#CURSOR_UPGRADES,CURSOR_SUBITEM_INDEX+1) end
+		if CURSOR_SUBITEM_INDEX>0 then CURSOR_UPGRADE_INDEX=CURSOR_SUBITEM_INDEX end
+		return
+	end
+	if CURSOR_SUBITEM_INDEX>0 then
+		if pressedOnce(KEY_A) then buyCurrentCursorUpgrade() end
+	else
+		trade()
+	end
 end
-
 
 local ink=Color.new(21,24,39)
 local panel=Color.new(39,44,64)
@@ -840,8 +906,27 @@ end
 local function drawStats()
 	Graphics.fillRect(0,400,0,240,ink)
 	Graphics.fillRect(16,20,11,29,amber)
-	label(29,20,"BAKERY STATS",amber,235,false,0.92)
-	label(381,20,"B  BACK",mint,94,true,0.64)
+	label(381,20,"D-PAD  PAGES   B  BACK",mint,155,true,0.59)
+	if Run.page>0 then
+		label(29,20,"ACHIEVEMENTS  "..Run.page.." OF "..math.ceil(#goals/6),amber,179,false,0.72)
+		for row=0,5 do
+			local i=(Run.page-1)*6+row+1
+			local g=goals[i]
+			local y=53+row*27
+			local done=Run.awards[i]
+			local color=done and mint or white
+			Graphics.fillRect(12,388,y-12,y+11,panel)
+			label(22,y,g[1].."  "..formatNumberCompact(g[3]),color,210,false,0.69)
+			label(378,y,done and "EARNED" or formatNumberCompact(Run[g[2]]),color,128,true,0.67)
+			local fill=done and 1 or math.min(1,Run[g[2]]/g[3])
+			if fill>0 then Graphics.fillRect(12,12+math.ceil(376*fill),y+10,y+12,done and mint or amber) end
+		end
+		label(16,219,Run.awardCount.." OF "..#goals.." EARNED",white,170,false,0.67)
+		label(383,219,string.format("MILK  X%.2f CPS",Run.milk),mint,187,true,0.7)
+		return
+	end
+	label(29,20,"BAKERY STATS",amber,176,false,0.82)
+
 	statRow(0,"TOTAL BAKED",formatNumberCompact(COOKIE.total))
 	statRow(1,"PER SECOND",formatRateCompact(CpS))
 	statRow(2,"PER TAP",formatRateCompact(getCursorTapAmount()))
@@ -870,11 +955,13 @@ end
 local function drawHud()
 	Graphics.fillRect(0,320,0,26,shade)
 	label(9,13,Run.stats and "B  BACK" or "B  STATS",white,111,false,0.67)
+	label(126,13,string.format("%02d:%02d",Th,Tm),muted,48,false,0.61)
+	for i=1,math.min(5,batterylevel) do Graphics.fillRect(175+4*i,177+4*i,9,17,BatteryColor) end
 	local caption="START  X"..Run.bulk
 	if Run.stats then caption="LIVE"
 	elseif status=="SELL menu" then caption="SELL  X1"
 	elseif CURSOR_SUBITEM_INDEX>0 then caption="UPGRADE  "..CURSOR_SUBITEM_INDEX end
-	label(311,13,caption,amber,181,true,0.68)
+	label(311,13,caption,amber,109,true,0.68)
 	if Run.goldLife>0 then drawGolden() end
 	local notice,color
 	if Run.readOnly then notice,color="SAVE UNREADABLE",red
@@ -944,259 +1031,123 @@ function ScreenButton(xbut,ybut,i,st)
 		end
 	end
 end
-function COUNTING(a,num)
-	local c = a
-	if STORE.stat==num then
-		if num==0 and CURSOR_SUBITEM_INDEX>0 then
-			local up = CURSOR_UPGRADES[CURSOR_SUBITEM_INDEX]
-			if up ~= nil then
-				if up.bought then
-					gpu_drawtext(125,210,"BOUGHT", blue)
-				elseif not isCursorUpgradeUnlocked(up) then
-					gpu_drawtext(125,210,"LOCKED", red)
-				else
-					gpu_drawtext(125,210,"UP "..CURSOR_SUBITEM_INDEX, white)
-				end
-				if status=="BUY menu" then
-					Price = up.price
-				else
-					Price = 0
-				end
+local function emblem(i,x,y,size,color)
+	for row,bits in ipairs(catalog[i][4]) do
+		for col=4,0,-1 do
+			if bits%2==1 then
+				local left,top=x+col*size,y+(row-1)*size
+				Graphics.fillRect(left,left+size,top,top+size,color)
 			end
-		else
-			gpu_drawtext(125,210,"# "..c.count, white)
-			if status=="BUY menu" then
-				Price = c.price
-				elseif status=="SELL menu" then
-				Price = c.sellprice
-			end
+			bits=math.floor(bits/2)
 		end
 	end
 end
-local function drawShop()
-	Graphics.drawImage(0, 65, BackgroundTop)
-	if STORE.y>=86-32 then
-		BUYMENU(CURSOR,15,0)
-		drawCursorSubitemInStore()
-	end
-	if STORE.y>=86-65 and STORE.y<183-32 then
-		BUYMENU(GRANDMA,100,33)
-	end
-	if STORE.y>=86-98 and STORE.y<183-65 then
-		BUYMENU(FARM,1000,66)
-	end
-	if STORE.y>=86-131 and STORE.y<183-98 then
-		BUYMENU(MINE,12000,99)
-	end
-	if STORE.y>=86-164 and STORE.y<183-131 then
-		BUYMENU(FACTORY,130000,132)
-	end
-	if STORE.y>=86-197 and STORE.y<183-164 then
-		BUYMENU(BANK,1400000,165)
-	end
-	if STORE.y>=86-230 and STORE.y<183-197 then
-		BUYMENU(TEMPLE,20000000,198)
-	end
-	if STORE.y>=86-263 and STORE.y<183-230 then
-		BUYMENU(WIZARDTWR,330000000,231)
-	end
-	if BACK.y>=-7-71*GRANDMA.currency and BACK.y<196-71*GRANDMA.currency and GRANDMA.currency ~= -1 then
-		Graphics.drawPartialImage(BACK.x, BACK.y+71*GRANDMA.currency,0,0,242,71,BackgroundSprites)
-		BUFF(GRANDMA,0,6,2,40)
-	end
-	if BACK.y>=-7-71*FARM.currency and BACK.y<196-71*FARM.currency and FARM.currency ~= -1 then
-		Graphics.drawPartialImage(BACK.x, BACK.y+71*FARM.currency,0,71,242,71,BackgroundSprites)
-		BUFF(FARM,50,4,10,55)
-	end
-	if BACK.y>=-7-71*MINE.currency and BACK.y<196-71*MINE.currency and MINE.currency ~= -1 then
-		Graphics.drawPartialImage(BACK.x, BACK.y+71*MINE.currency,0,142,242,71,BackgroundSprites)
-		BUFF(MINE,100,4,10,55)
-	end
-	if BACK.y>=-7-71*FACTORY.currency and BACK.y<196-71*FACTORY.currency and  FACTORY.currency ~= -1 then
-		Graphics.drawPartialImage(BACK.x, BACK.y+71*FACTORY.currency,0,213,242,71,BackgroundSprites)
-		BUFF(FACTORY,150,4,10,55)
-	end
-	if BACK.y>=-7-71*BANK.currency and BACK.y<196-71*BANK.currency and BANK.currency ~= -1 then
-		Graphics.drawPartialImage(BACK.x, BACK.y+71*BANK.currency,0,284,242,71,BackgroundSprites)
-		BUFF(BANK,200,4,10,55)
-	end
-	if BACK.y>=-7-71*TEMPLE.currency and BACK.y<196-71*TEMPLE.currency and TEMPLE.currency ~= -1 then
-		Graphics.drawPartialImage(BACK.x, BACK.y+71*TEMPLE.currency,0,355,242,71,BackgroundSprites)
-		BUFF(TEMPLE,250,4,10,55)
-	end
-	if BACK.y>=-7-71*WIZARDTWR.currency and BACK.y<196-71*WIZARDTWR.currency and WIZARDTWR.currency ~= -1 then
-		Graphics.drawPartialImage(BACK.x, BACK.y+71*WIZARDTWR.currency,0,426,242,71,BackgroundSprites)
-		BUFF(WIZARDTWR,300,4,10,55)
-	end
-	Graphics.drawImage(0, 0, StoreHead)
-	for i=1, batterylevel do
-		Graphics.fillRect(7+4*(i-1),10+4*(i-1),227,235,BatteryColor)
-	end
-	if (STICKy<-10 and BACK.y>-9-71*(justcurrency-3)+1) or (STICKy>10 and BACK.y<62) then
-		BACK.y=BACK.y+STICKy*0.05
-	end
-	if BACK.y<-9-71*(justcurrency-3)+1 then
-		BACK.y=-9-71*(justcurrency-3)+1
-	end
-	if BACK.y>62 then
-		BACK.y=62
-	end
-	trade()
-	if status=="SELL menu" then
-		Graphics.drawImage(250, 86, frameus)
-	end
 
-	if status=="BUY menu" then
-		gpu_drawtext(265, 187,"BUY", white)
-		gpu_drawtext(332, 187,"SELL", gray)
-		elseif status=="SELL menu" then
-		gpu_drawtext(332, 187,"SELL", white)
-		gpu_drawtext(265, 187,"BUY", gray)
+local function drawPerk()
+	local up=getCurrentCursorUpgrade()
+	local icon=CURSOR_UPGRADE_ICONS[CURSOR_UPGRADE_INDEX]
+	local w,h=Graphics.getImageWidth(icon),Graphics.getImageHeight(icon)
+	local scale=32/math.max(w,h)
+	Graphics.drawImageExtended(241,69,0,0,w,h,0,scale,scale,icon)
+	label(267,67,"PERK "..CURSOR_UPGRADE_INDEX.." OF "..#CURSOR_UPGRADES,amber,116,false,0.6)
+	if #up.name>18 then
+		local cut=up.name:sub(1,18):match("^.*() ")
+		if cut then
+			label(226,94,up.name:sub(1,cut-1),white,159,false,0.65)
+			label(226,110,up.name:sub(cut+1),white,159,false,0.65)
+		else
+			label(226,101,up.name,white,159,false,0.65)
+		end
+	else
+		label(226,101,up.name,white,159,false,0.74)
 	end
-	COUNTING(CURSOR,0)
-	COUNTING(GRANDMA,1)
-	COUNTING(FARM,2)
-	COUNTING(MINE,3)
-	COUNTING(FACTORY,4)
-	COUNTING(BANK,5)
-	COUNTING(TEMPLE,6)
-	COUNTING(WIZARDTWR,7)
-	if Controls.check(pad,KEY_Y) and not Controls.check(oldpad,KEY_Y) and Abig ~= nil and status=="BUY menu" then
-		if COOKIE.count >= NowPrice then
-			Abig.upgrade = Abig.upgrade*2
-			refreshProduction()
-			COOKIE.count = COOKIE.count-NowPrice
-			Abig=nil
+	local effect=up.kind=="DOUBLE" and "X2 CLICK AND CPS" or
+		(up.kind=="FINGER_BASE" and "0.1 PER NONCURSOR" or "FINGERS  X"..up.mult)
+	label(226,134,effect,mint,158,false,0.61)
+	local prompt="A  BUY"
+	if up.bought then prompt="OWNED"
+	elseif status~="BUY menu" then prompt="SELECT  BUY MODE"
+	elseif CURSOR.count<up.unlock then prompt="NEED "..up.unlock.." CURSORS"
+	elseif not isCursorUpgradeUnlocked(up) then prompt="NEED 1000 FINGERS" end
+	label(226,162,prompt,amber,159,false,0.7)
+	if not up.bought then
+		label(226,188,formatNumberCompact(up.price),COOKIE.count>=up.price and white or red,159)
+	end
+end
+
+local function drawDetail(i)
+	local c=Run.buildings[i]
+	local selling=status=="SELL menu"
+	local price=selling and c.sellprice or c.price
+	label(226,61,selling and "A  SELL X1" or "A  BUY X"..Run.bulk,amber,156,false,0.72)
+	label(226,86,formatNumberCompact(math.ceil(price)),(selling or COOKIE.count>=price) and mint or red,153,false,0.93)
+	label(226,112,"EACH  "..formatRateCompact(c.rate*Run.milk).." CPS",white,158,false,0.6)
+	Graphics.fillRect(226,383,130,131,muted)
+	for n=1,5 do
+		local x=226+(n-1)*32
+		Graphics.fillRect(x,x+27,141,146,n<=c.level and mint or ink)
+	end
+	local title="UPGRADE  X"..c.upgrade
+	local hint,color="MAX LEVEL",mint
+	if selling then hint,color="SELECT  BUY MODE",muted
+	elseif c.need then
+		if c.avupgrade<=c.level then hint,color="NEED "..c.need.." OWNED",muted
+		else
+			title="Y  X"..c.upgrade.." TO X"..(c.upgrade*2)
+			hint,color=formatNumberCompact(c.cost),COOKIE.count>=c.cost and mint or red
 		end
 	end
-	if CURSOR.avupgrade == 0 and CURSOR.count>0 and CURSOR.upgrade == 1 then
-		CURSOR.avupgrade = 1
-	elseif CURSOR.avupgrade == 1 and CURSOR.count>0 and CURSOR.upgrade == 2 then
-		CURSOR.avupgrade = 2
-	elseif CURSOR.avupgrade == 2 and CURSOR.count>9 and CURSOR.upgrade == 4 then
-		CURSOR.avupgrade = 3
-	elseif CURSOR.avupgrade == 3 and CURSOR.count>19 and CURSOR.upgrade == 8 then
-		CURSOR.avupgrade = 4
-	elseif CURSOR.avupgrade == 4 and CURSOR.count>39 and CURSOR.upgrade == 16 then
-		CURSOR.avupgrade = 5
-	end
-	if GRANDMA.avupgrade == 0 and GRANDMA.count>0 and GRANDMA.upgrade == 1 then
-		GRANDMA.avupgrade = 1
-	elseif GRANDMA.avupgrade == 1 and GRANDMA.count>4 and GRANDMA.upgrade == 2 then
-		GRANDMA.avupgrade = 2
-	elseif GRANDMA.avupgrade == 2 and GRANDMA.count>24 and GRANDMA.upgrade == 4 then
-		GRANDMA.avupgrade = 3
-	elseif GRANDMA.avupgrade == 3 and GRANDMA.count>49 and GRANDMA.upgrade == 8 then
-		GRANDMA.avupgrade = 4
-	end
-	if FARM.avupgrade == 0 and FARM.count>0 and FARM.upgrade == 1 then
-		FARM.avupgrade = 1
-	elseif FARM.avupgrade == 1 and FARM.count>4 and FARM.upgrade == 2 then
-		FARM.avupgrade = 2
-	elseif FARM.avupgrade == 2 and FARM.count>24 and FARM.upgrade == 4 then
-		FARM.avupgrade = 3
-	elseif FARM.avupgrade == 3 and FARM.count>49 and FARM.upgrade == 8 then
-		FARM.avupgrade = 4
-	end
-	if MINE.avupgrade == 0 and MINE.count>0 and MINE.upgrade == 1 then
-		MINE.avupgrade = 1
-	elseif MINE.avupgrade == 1 and MINE.count>4 and MINE.upgrade == 2 then
-		MINE.avupgrade = 2
-	elseif MINE.avupgrade == 2 and MINE.count>24 and MINE.upgrade == 4 then
-		MINE.avupgrade = 3
-	end
-	if FACTORY.avupgrade == 0 and FACTORY.count>0 and FACTORY.upgrade == 1 then
-		FACTORY.avupgrade = 1
-	elseif FACTORY.avupgrade == 1 and FACTORY.count>4 and FACTORY.upgrade == 2 then
-		FACTORY.avupgrade = 2
-	elseif FACTORY.avupgrade == 2 and FACTORY.count>24 and FACTORY.upgrade == 4 then
-		FACTORY.avupgrade = 3
-	end
-	if BANK.avupgrade == 0 and BANK.count>0 and BANK.upgrade == 1 then
-		BANK.avupgrade = 1
-	elseif BANK.avupgrade == 1 and BANK.count>4 and BANK.upgrade == 2 then
-		BANK.avupgrade = 2
-	end
-	if TEMPLE.avupgrade == 0 and TEMPLE.count>0 and TEMPLE.upgrade == 1 then
-		TEMPLE.avupgrade = 1
-	end
-	if CURSOR.avupgrade == 1 and CURSOR.upgrade == 1 then
-		if CURSOR_SUBITEM_INDEX == 0 then UPGRADEMENU(CURSOR,0,100,0) end
-	end
-	if CURSOR.avupgrade == 2 and CURSOR.upgrade == 2 then
-		if CURSOR_SUBITEM_INDEX == 0 then UPGRADEMENU(CURSOR,0,500,1) end
-	end
-	if CURSOR.avupgrade == 3 and CURSOR.upgrade == 4 then
-		if CURSOR_SUBITEM_INDEX == 0 then UPGRADEMENU(CURSOR,0,10000,2) end
-	end
-	if CURSOR.avupgrade == 4 and CURSOR.upgrade == 8 then
-		if CURSOR_SUBITEM_INDEX == 0 then UPGRADEMENU(CURSOR,0,100000,3) end
-	end
-	if CURSOR.avupgrade == 5 and CURSOR.upgrade == 16 then
-		if CURSOR_SUBITEM_INDEX == 0 then UPGRADEMENU(CURSOR,0,10000000,4) end
-	end
-	if GRANDMA.avupgrade == 1 and GRANDMA.upgrade == 1 then
-		UPGRADEMENU(GRANDMA,1,1000,0)
-	end
-	if GRANDMA.avupgrade == 2 and GRANDMA.upgrade == 2 then
-		UPGRADEMENU(GRANDMA,1,5000,1)
-	end
-	if GRANDMA.avupgrade == 3 and GRANDMA.upgrade == 4 then
-		UPGRADEMENU(GRANDMA,1,50000,2)
-	end
-	if GRANDMA.avupgrade == 4 and GRANDMA.upgrade == 8 then
-		UPGRADEMENU(GRANDMA,1,5000000,3)
-	end
-	if FARM.avupgrade == 1 and FARM.upgrade == 1 then
-		UPGRADEMENU(FARM,2,11000,0)
-	end
-	if FARM.avupgrade == 2 and FARM.upgrade == 2 then
-		UPGRADEMENU(FARM,2,55000,1)
-	end
-	if FARM.avupgrade == 3 and FARM.upgrade == 4 then
-		UPGRADEMENU(FARM,2,550000,2)
-	end
-	if FARM.avupgrade == 4 and FARM.upgrade == 8 then
-		UPGRADEMENU(FARM,2,55000000,3)
-	end
-	if MINE.avupgrade == 1 and MINE.upgrade == 1 then
-		UPGRADEMENU(MINE,3,120000,0)
-	end
-	if MINE.avupgrade == 2 and MINE.upgrade == 2 then
-		UPGRADEMENU(MINE,3,600000,1)
-	end
-	if MINE.avupgrade == 3 and MINE.upgrade == 4 then
-		UPGRADEMENU(MINE,3,6000000,2)
-	end
-	if FACTORY.avupgrade == 1 and FACTORY.upgrade == 1 then
-		UPGRADEMENU(FACTORY,4,1300000,0)
-	end
-	if FACTORY.avupgrade == 2 and FACTORY.upgrade == 2 then
-		UPGRADEMENU(FACTORY,4,6500000,1)
-	end
-	if FACTORY.avupgrade == 3 and FACTORY.upgrade == 4 then
-		UPGRADEMENU(FACTORY,4,65000000,2)
-	end
-	if BANK.avupgrade == 1 and BANK.upgrade == 1 then
-		UPGRADEMENU(BANK,5,14000000,0)
-	end
-	if BANK.avupgrade == 2 and BANK.upgrade == 2 then
-		UPGRADEMENU(BANK,5,70000000,1)
-	end
-	if TEMPLE.avupgrade == 1 and TEMPLE.upgrade == 1 then
-		UPGRADEMENU(TEMPLE,6,200000000,0)
-	end
+	label(226,166,title,amber,158,false,0.66)
+	label(226,190,hint,color,158,false,0.76)
+end
 
-	local priceColor=status=="SELL menu" and blue or (Price>COOKIE.count and red or green)
-	label(254,228,formatNumberCompact(Price),priceColor,141,false,0.82)
-	label(6,16,formatNumberCompact(COOKIE.count).." COOKIES",white,230,false,0.88)
-	label(6,41,"CPS  "..formatRateCompact(CpS),Run.boost>0 and amber or white,230)
-	if string.len(Tm)==2 then
-		gpu_drawtext(5, 204,Th..": "..Tm, blue)
-		else
-		gpu_drawtext(5, 204,Th..": 0"..Tm, blue)
+local function drawFacility(i)
+	local c=Run.buildings[i]
+	Graphics.fillRect(7,207,45,207,panel)
+	label(16,65,c.name,amber,181,false,0.76)
+	if i<=8 then
+		Graphics.drawImageExtended(107,116,0,71*(i-2),241,71,0,0.82,0.82,BackgroundSprites)
+		for j=1,math.min(4,c.count) do
+			Graphics.drawImageExtended(34+49*(j-1),116,50*(i-2),0,50,50,0,0.9,0.9,ObjectsSheet)
+		end
+	else
+		Graphics.fillRect(10,204,87,145,ink)
+		emblem(i,82,91,10,mint)
 	end
-	gpu_drawtext(290, 5,"STORE",white)
+	label(16,165,"OWNED  "..c.count,white,180,false,0.65)
+	label(16,190,"TOTAL  "..formatRateCompact(c.count*c.rate*Run.milk).." CPS",mint,179,false,0.64)
+end
+
+local function drawShop()
+	Graphics.fillRect(0,400,0,240,ink)
+	label(11,21,formatNumberCompact(COOKIE.count).." COOKIES",white,195,false,0.86)
+	label(390,21,formatRateCompact(CpS).." CPS",Run.boost>0 and amber or mint,175,true,0.8)
+	local selected=STORE.stat+1
+	if Run.preview then
+		drawFacility(selected)
+	else
+		local first=math.max(1,math.min(selected-2,#catalog-4))
+		for row=0,4 do
+			local i=first+row
+			local c=Run.buildings[i]
+			local y=60+row*33
+			local active=i==selected
+			Graphics.fillRect(7,207,y-15,y+15,active and mint or panel)
+			emblem(i,15,y-8,3,active and ink or amber)
+			label(38,y,c.name,active and ink or white,123,false,0.68)
+			label(199,y,tostring(c.count),active and ink or muted,33,true,0.68)
+		end
+	end
+	Graphics.fillRect(214,393,45,207,panel)
+	if CURSOR_SUBITEM_INDEX>0 then drawPerk() else drawDetail(selected) end
+	if Run.flashUntil and Run.played<Run.flashUntil then
+		label(10,224,"EARNED  "..Run.lastAward,amber,244,false,0.63)
+	else
+		local hint=selected==1 and "LEFT RIGHT  PERKS" or (Run.preview and "LEFT RIGHT  LIST" or "LEFT RIGHT  VIEW")
+		label(10,224,hint,muted,157,false,0.59)
+		label(178,224,string.format("%02d OF %d",selected,#catalog),white,70,false,0.58)
+	end
+	label(387,224,string.format("MILK  X%.2f",Run.milk),mint,122,true,0.7)
 end
 
 pi=3.1415
@@ -1230,38 +1181,13 @@ while System.mainLoop() do
 	if state=="GAME" then
 		normalizeCookieValues()
 		updateGame()
-		if STORE.stat ~= 0 and CURSOR_SUBITEM_INDEX > 0 then
-			CURSOR_SUBITEM_INDEX = 0
-		end
-		if not Run.stats and STORE.stat == 0 then
-			if Controls.check(pad,KEY_DLEFT) and not Controls.check(oldpad,KEY_DLEFT) then
-				if CURSOR_SUBITEM_INDEX == 0 then
-					CURSOR_SUBITEM_INDEX = CURSOR_UPGRADE_INDEX
-				elseif CURSOR_SUBITEM_INDEX > 0 then
-					CURSOR_SUBITEM_INDEX = CURSOR_SUBITEM_INDEX - 1
-				end
-			end
-			if Controls.check(pad,KEY_DRIGHT) and not Controls.check(oldpad,KEY_DRIGHT) then
-				if CURSOR_SUBITEM_INDEX == 0 then
-					CURSOR_SUBITEM_INDEX = CURSOR_UPGRADE_INDEX
-				elseif CURSOR_SUBITEM_INDEX < #CURSOR_UPGRADES then
-					CURSOR_SUBITEM_INDEX = CURSOR_SUBITEM_INDEX + 1
-				end
-			end
-			if CURSOR_SUBITEM_INDEX > 0 then
-				Abig = nil
-				CURSOR_UPGRADE_INDEX = CURSOR_SUBITEM_INDEX
-				if Controls.check(pad,KEY_A) and not Controls.check(oldpad,KEY_A) then
-					buyCurrentCursorUpgrade()
-				end
-			end
-		end
 		SHINE.rot=SHINE.rot+SHINE.speed
 		if SHINE.rot >= 2*pi then SHINE.rot = SHINE.rot-2*pi end
 		CURSOR.rot=CURSOR.rot+CURSOR.speed
 		if CURSOR.rot >= 2*pi then CURSOR.rot = CURSOR.rot-2*pi end
 		alternativeclick()
 		TOUCHCHECK()
+		checkGoals()
 		Graphics.initBlend(TOP_SCREEN)
 		if Run.stats then drawStats() else drawShop() end
 		Graphics.termBlend()
@@ -1276,20 +1202,6 @@ while System.mainLoop() do
 		Cursor()
 		drawHud()
 		Graphics.termBlend()
-		if STORE.y<86+33*(-STORE.stat) then
-			STORE.y=STORE.y+11
-		end
-		if STORE.y>86+33*(-STORE.stat) then
-			STORE.y=STORE.y-11
-		end
-		if not Run.stats and pressedOnce(KEY_DUP) and STORE.stat>0 then
-			STORE.stat=STORE.stat-1
-			Abig=nil
-		end
-		if not Run.stats and pressedOnce(KEY_DDOWN) and STORE.stat<STORE.max and CURSOR_SUBITEM_INDEX==0 then
-			STORE.stat=STORE.stat+1
-			Abig=nil
-		end
 		if Timer.getTime(GetBattery)/60000>=1 then
 			Timer.reset(GetBattery)
 			Th,Tm,Ts = System.getTime()
@@ -1365,21 +1277,12 @@ while System.mainLoop() do
 		end]]--
 
 		if state == "LOADALL" then
-			Abig = nil
 			TAP_POPUPS = {}
 			justcurrency = 0
 			CURSOR_SUBITEM_INDEX = 0
 			CURSOR_UPGRADE_INDEX = 1
 			loadCursorUpgrades(nil)
-			COOKIE = {size=1,count=0,total=0,tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			GRANDMA = {price = 100,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			CURSOR = {price = 15,count=0,rot=0,speed=0.008,currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			FARM = {price = 1000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			MINE = {price = 12000,count=0,random={},currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			FACTORY = {price = 130000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			BANK = {price = 1400000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			TEMPLE = {price = 20000000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
-			WIZARDTWR = {price = 330000000,count=0,currency = -1,name="???",tableone={},tabletwo={},upgrade=1,avupgrade=0}
+			COOKIE = {size=1,count=0,total=0}
 			beginSession()
 			continue()
 			state="GAME"
@@ -1392,15 +1295,16 @@ while System.mainLoop() do
 		Graphics.drawImage(0, cookieshowery, cookieshower)
 		if cookieshowery>512 then cookieshowery=0 end
 		Graphics.drawImage(0, 0, menugradient)
-		Graphics.drawPartialImage(0, 0, 0, 0, 400, 40, controls)
-		Graphics.drawPartialImage(0, 40, 0, 40, 145, 40, controls)
-		Graphics.drawPartialImage(240, 40, 240, 40, 160, 40, controls)
-		Graphics.drawPartialImage(0, 80, 0, 80, 400, 160, controls)
-		gpu_drawtext(155,47,"L R X",white)
-		Graphics.fillRect(241,398,120,171,ink)
-		label(250,134,"B  STATS",amber,137,false,0.68)
-		label(250,157,"START  BULK",white,137,false,0.62)
-		gpu_drawtext(300,220,"ver: "..version,white,TOP_SCREEN)
+		Graphics.fillRect(0,400,0,240,ink)
+		label(22,20,"CONTROLS  V"..version,amber,340)
+		statRow(0,"TAP COOKIE","TOUCH  X  L  R")
+		statRow(1,"SELECT BUILDING","UP  DOWN")
+		statRow(2,"SKIP FIVE","CIRCLE PAD")
+		statRow(3,"BUY OR SELL","A")
+		statRow(4,"SWITCH MODE","SELECT")
+		statRow(5,"BATCH SIZE","START")
+		statRow(6,"UPGRADE","Y")
+		statRow(7,"STATS AND GOALS","B  THEN D-PAD")
 		Graphics.termBlend()
 		Graphics.initBlend(BOTTOM_SCREEN)
 		Graphics.drawImage(backx, backy, BackgroundTop1)
