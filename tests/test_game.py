@@ -20,10 +20,21 @@ local function stub(t) return setmetatable(t,{__index=function() return noop end
 local cwd='/'
 local function chdir(p) if p then cwd=p end return cwd end
 local count=0
-local function load(p) assert(sizes[p],p) count=count+1 return {size=sizes[p]} end
+local function load(p) assert(sizes[p],p) count=count+1 return {size=sizes[p],id=p} end
 local function free(p) assert(p and not p.free) p.free=true count=count-1 end
 function images() return count end
 Graphics=stub{loadImage=load,freeImage=free,getImageWidth=function(i)return i.size[1] end,getImageHeight=function(i)return i.size[2] end}
+drawn={}
+local function track(x,y,u,v,w,h,img)
+  assert(img and not img.free)
+  assert(u>=0 and v>=0 and u+w<=img.size[1] and v+h<=img.size[2],img.id)
+  local name=img.id:match('([^/]+)%.png$')
+  drawn[name]=drawn[name] or {}
+  drawn[name][v]=true
+end
+Graphics.drawPartialImage=track
+Graphics.drawImageExtended=function(x,y,u,v,w,h,rot,sx,sy,img) track(x,y,u,v,w,h,img) end
+Graphics.drawImage=function(x,y,img) track(x,y,0,0,img.size[1],img.size[2],img) end
 Color={new=noop}
 Screen=stub{}
 Sound=stub{openOgg=function(p) assert(sizes[p]) end}
@@ -51,8 +62,9 @@ function near(x,y) assert(math.abs(x-y)<1e-6*math.max(1,math.abs(y)),tostring(x)
 function fresh() back();files={};start() end
 function reload() state='MENU';start() end
 keys={} tx,ty=0,0
-Controls={read=function()return keys end,check=function(t,k)return t[k] end, readTouch=function()return tx,ty end,readCirclePad=function()return 0,stick or 0 end}
+Controls={read=function()return keys end,check=function(t,k)return t[k] end, readTouch=function()return tx,ty end,readCirclePad=function()return stick or 0,vertical or 0 end}
 function step(k,x,y)
+ drawn={}
  keys={} for key in string.gmatch(k or '', '%S+') do keys['KEY_'..key]=true end
  tx,ty=x or 0,y or 0
  local ok,msg=coroutine.resume(game)
@@ -64,7 +76,7 @@ function back() step('',260,215) step() assert(state=='MENU',state) end
 """)
 for key in set(re.findall(r'KEY_\w+',src)): lua.globals()[key]=key
 lua.globals().program=lua.compile(src,name='index.lua')
-lua.execute("game=coroutine.create(program); step(); System.wait=function(ms) millis=millis+ms end; for i=1,105 do step() end; assert(state=='MENU' and version=='1.3'); start()")
+lua.execute("game=coroutine.create(program); step(); System.wait=function(ms) millis=millis+ms end; for i=1,105 do step() end; assert(state=='MENU' and version=='1.3.1'); start()")
 fail=[]
 def test(name,script):
     try: lua.execute(script); print('PASS',name)
@@ -187,11 +199,11 @@ assert(COOKIE.count==1e10 and Run.owned==0)
 press('B');assert(not Run.stats and STORE.stat==0)
 """)
 test('circle pad pages and facility previews',"""
-fresh();stick=-100;step();step();assert(STORE.stat==5)
+fresh();stick=100;step();step();assert(STORE.stat==5)
 stick=0;step();press('DRIGHT');assert(Run.preview)
 for i=1,25 do press('DDOWN') end
 assert(STORE.stat==19);press('DLEFT');assert(not Run.preview)
-stick=100;step();stick=0;step();assert(STORE.stat==14)
+stick=-100;step();stick=0;step();assert(STORE.stat==14)
 """)
 test('tier gates and no accidental Y repeat',"""
 fresh();COOKIE.count=1e12;press('DDOWN');press('Y');assert(GRANDMA.upgrade==1)
@@ -240,5 +252,54 @@ back();step('',122,125);step();step('',120,92);step();step('',140,135);step();st
 assert(Run.awardCount==0 and Run.milk==1 and Run.owned==0 and Run.tiers==0 and CpS==0)
 """)
 
-test('shared fallback cleanup',"""freefunction()""")
+test('classic textures and late facility artwork',"""
+fresh()
+assert(drawn.storehead and drawn.ButtonsSheet and drawn.backgroundtop)
+COOKIE.count=1e40
+for i=2,20 do
+  press('DDOWN');press('A')
+  assert(#Run.facilities==i-1 and Run.facilities[i-1]==i)
+  assert(drawn.storehead and drawn.frameupgrade)
+  if i<=8 then
+    assert(drawn.BackgroundSprites[(i-2)*71] and drawn.ObjectsSheet[0])
+  else
+    assert(drawn.ExtraScenes[(i-9)*71] and drawn.ExtraBuildings[(i-9)*50])
+  end
+end
+assert(justcurrency==7)
+""")
+test('scroll limits independent of shop selection and stats',"""
+assert(Run.scroll==19*71-131)
+vertical=150
+for n=1,175 do step() end
+assert(STORE.stat==19 and Run.scroll==0 and drawn.BackgroundSprites[0])
+press('B');vertical=-150;step();assert(Run.scroll==0 and not drawn.storehead)
+press('B')
+for n=1,175 do step() end
+vertical=0
+assert(STORE.stat==19 and Run.scroll==19*71-131 and drawn.ExtraScenes[781])
+""")
+test('loaded facility order and sale banner',"""
+fresh();COOKIE.count=1e35
+for _,i in ipairs({4,2,15,12}) do STORE.stat=i-1;press('A') end
+assert(table.concat(Run.facilities,',')=='4,2,15,12')
+back();start()
+assert(table.concat(Run.facilities,',')=='4,2,12,15')
+STORE.stat=1;press('SELECT');press('A')
+assert(drawn.allsoldbanner and GRANDMA.count==0)
+press('SELECT');press('A')
+assert(#Run.facilities==4 and GRANDMA.count==1 and not drawn.allsoldbanner)
+""")
+test('preview an unowned late building without buying',"""
+fresh();STORE.stat=19;press('DRIGHT')
+assert(Run.preview and drawn.ExtraScenes[781] and drawn.ExtraBuildings[550])
+assert(Run.owned==0 and #Run.facilities==0)
+press('DLEFT');assert(not Run.preview and not drawn.ExtraScenes)
+""")
+test('reset and repeat menu visits release the classic assets once',"""
+local n=images()
+for i=1,5 do back();start();assert(images()==n and drawn.storehead) end
+""")
+
+test('shared fallback cleanup',"""local n=images();freefunction();assert(images()<n);local m=images();freefunction();assert(images()==m)""")
 if fail:sys.exit(1)
