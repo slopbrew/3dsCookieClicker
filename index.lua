@@ -150,6 +150,7 @@ if System.currentDirectory() == "/" then
 end
 img_font = Graphics.loadImage(System.currentDirectory().."data/Font2.png")
 titlecreckeryop= Graphics.loadImage(System.currentDirectory().."data/titlecreckeryop.png")
+local slopbrewCredit=Graphics.loadImage(System.currentDirectory().."data/SLOPBREW.png")
 menutitle= Graphics.loadImage(System.currentDirectory().."data/menutitle.png")
 menugradient= Graphics.loadImage(System.currentDirectory().."data/menugradient.png")
 gradient2= Graphics.loadImage(System.currentDirectory().."data/gradient2.png")
@@ -180,7 +181,7 @@ backx=0
 backy=0
 rota=255
 rotanum = 0
-version="1.3.1"
+version="1.4"
 Sound.init()
 function loadmusic()
 	bgm = Sound.openOgg(System.currentDirectory().."data/bgm.ogg", false)
@@ -190,12 +191,14 @@ R12=0
 BatteryColor = green
 batterylevel = System.getBatteryLife()
 
+local goldenCookie
 local shop={}
 local shopTextures={"backgroundtop","storehead","ButtonsSheet","ObjectsSheet","BackgroundSprites",
 	"frameus","frameupgrade","frameupgrade2","icons","sellborder","pressed","allsoldbanner",
-	"ExtraBuildings","ExtraScenes"}
+	"ExtraBuildings","ExtraScenes","Endgame"}
 function loadall()
 	Cookie = Graphics.loadImage(System.currentDirectory().."data/cookie.png")
+	goldenCookie = Graphics.loadImage(System.currentDirectory().."data/goldenCookie.png")
 	Shine = Graphics.loadImage(System.currentDirectory().."data/shine.png")
 	Gradient = Graphics.loadImage(System.currentDirectory().."data/Gradient.png")
 	cursor = Graphics.loadImage(System.currentDirectory().."data/cursor.png")
@@ -225,6 +228,8 @@ TAP_POPUP_DURATION = 500
 function freefunction()
 	if not Cookie then return end
 	Graphics.freeImage(Cookie)
+	Graphics.freeImage(goldenCookie)
+	goldenCookie=nil
 	Graphics.freeImage(Shine)
 	Graphics.freeImage(Gradient)
 	for i=1,#CURSOR_UPGRADE_ICONS do
@@ -250,7 +255,7 @@ function getCursorTapAmount()
 	if CURSOR_FINGER_MULT > 0 then
 		amount = amount + 0.1 * getNonCursorOwned() * CURSOR_FINGER_MULT
 	end
-	return amount * (Run.boost>0 and 5 or 1)
+	return amount * (Run.permanent[1] and 2 or 1) * (Run.boost>0 and 5 or 1)
 end
 function getCursorPerCursorCps()
 	local amount = 0.1 * CURSOR.upgrade * CURSOR_CLICK_MULT
@@ -450,12 +455,98 @@ local goals={
 	{"Shop upgrades","tiers",5},{"Shop upgrades","tiers",25},{"Shop upgrades","tiers",100},
 	{"Cursor perks","perks",5},{"Cursor perks","perks",15},{"Earned away","away",1e6}
 }
+-- The first level costs one trillion lifetime cookies. Integer search avoids
+-- rounding down an exact cube, and the cap fits on the handheld.
+local prestigeCap=1000000
+local function prestigeCost(level)
+	return 1e12*level*level*level
+end
+
+local function earnedPrestige(total)
+	local lo,hi=0,prestigeCap
+	while lo<hi do
+		local mid=math.floor((lo+hi+1)/2)
+		if prestigeCost(mid)<=total then lo=mid else hi=mid-1 end
+	end
+	return lo
+end
+
+-- Save order. Chips are calculated from prestige and purchases, never minted on load.
+local permanent={
+	{"Double tap",1,"X2 COOKIES PER TAP"},
+	{"Hot ovens",2,"X1.25 PASSIVE PRODUCTION"},
+	{"Night shift",3,"50 PERCENT CPS WHILE AWAY"},
+	{"Long shine",5,"45 SECOND GOLDEN BOOST"},
+	{"Full pockets",8,"X2 WRINKLER PAYOUT"},
+	{"Sugar rush",13,"ONE LUMP EVERY 4 HOURS"}
+}
+local function chipsLeft()
+	local chips=Run.prestige
+	for i,p in ipairs(permanent) do if Run.permanent[i] then chips=chips-p[2] end end
+	return chips
+end
+
+local function lumpPeriod()
+	return Run.permanent[6] and 14400 or 28800
+end
+
+local function growSugar(seconds)
+	if Run.growth>=0 then
+		Run.growth=math.min(3,Run.growth+seconds/lumpPeriod())
+	end
+end
+
+local seasons={
+	{"Sweethearts",2,1,14,"FEB 1-14"},
+	{"Spring bloom",4,1,14,"APR 1-14"},
+	{"Spooky harvest",10,18,31,"OCT 18-31"},
+	{"Winter lights",12,15,31,"DEC 15-31"}
+}
+local function seasonToday()
+	local _,day,month=System.getDate()
+	for i,s in ipairs(seasons) do
+		if month==s[2] and day>=s[3] and day<=s[4] then return i end
+	end
+	return 0
+end
+
+local function checkSeason()
+	local active=seasonToday()
+	if active~=Run.season then
+		Run.season=active
+		Run.eventLife,Run.nextEvent=0,60
+	end
+end
+
+local function initLegacy()
+	Run.legacy,Run.choice,Run.confirm=0,1,false
+	Run.prestige,Run.ascensions,Run.permanent=0,0,{}
+	Run.lumps,Run.growth=0,-1
+	Run.banks,Run.spawn,Run.attached={-1,-1,-1},120,0
+	Run.finds,Run.eventLife,Run.nextEvent,Run.calendar={0,0,0,0},0,60,0
+	checkSeason()
+end
+
+local function productionBonus()
+	local complete=0
+	for _,count in ipairs(Run.finds) do if count==5 then complete=complete+1 end end
+	return (1+Run.prestige*0.01)*(Run.permanent[2] and 1.25 or 1)*(1+complete*0.05)
+end
+
+local function updateRate()
+	Run.attached=0
+	for _,bank in ipairs(Run.banks) do if bank>=0 then Run.attached=Run.attached+1 end end
+	Run.net=Run.base*(1-0.05*Run.attached)
+	CpS=Run.net*(Run.boost>0 and 3 or 1)
+end
+
 local function beginSession()
 	Run = {buildings={},awards={},awardCount=0,page=0,taps=0,gold=0,played=0,
 		away=0,credited=0,stamp=0,bulk=1,stats=false,autosave=0,boost=0,
 		nextGold=math.random(35,55),goldLife=0,noticeTime=0}
+	initLegacy()
 	for i,def in ipairs(catalog) do
-		Run.buildings[i]={name=def[1],count=0,currency=-1,upgrade=1,avupgrade=0}
+		Run.buildings[i]={name=def[1],sugar=0,count=0,currency=-1,upgrade=1,avupgrade=0}
 	end
 	CURSOR,GRANDMA,FARM,MINE,FACTORY,BANK,TEMPLE,WIZARDTWR=table.unpack(Run.buildings,1,8)
 	CURSOR.rot,CURSOR.speed=0,0.008
@@ -475,6 +566,9 @@ end
 
 local function checkGoals()
 	Run.baked=COOKIE.total
+	if Run.growth<0 and COOKIE.total>=1e6 then
+		Run.growth=1
+	end
 	local previous=Run.awardCount
 	for i,g in ipairs(goals) do
 		if not Run.awards[i] and Run[g[2]]>=g[3] then
@@ -486,8 +580,9 @@ local function checkGoals()
 	end
 	if previous~=Run.awardCount or not Run.base then
 		Run.milk=1+Run.awardCount*0.02
-		Run.base=sanitizeNumber(Run.raw*Run.milk)
-		CpS=Run.base*(Run.boost>0 and 3 or 1)
+		Run.multiplier=Run.milk*productionBonus()
+		Run.base=sanitizeNumber(Run.raw*Run.multiplier)
+		updateRate()
 	end
 end
 
@@ -495,6 +590,7 @@ function refreshProduction()
 	Run.raw,Run.owned,Run.types,Run.tiers,Run.perks=0,0,0,0,0
 	for i,c in ipairs(Run.buildings) do
 		c.rate=i==1 and getCursorPerCursorCps() or catalog[i][3]*1.0*c.upgrade
+		c.rate=c.rate*(1+0.1*c.sugar)
 		Run.raw=Run.raw+c.rate*c.count
 		Run.owned=Run.owned+c.count
 		if c.count>0 then Run.types=Run.types+1 end
@@ -516,7 +612,7 @@ function refreshProduction()
 	checkGoals()
 end
 
--- Keep CC13 saves readable by v1.3. Only the original facilities have
+-- Only the original facilities in the CC13 format have
 -- persistent display slots. Restore later owned rows in catalog order.
 local function restoreFacilities()
 	Run.facilities,Run.scroll={},0
@@ -571,8 +667,6 @@ local function trade()
 	refreshProduction()
 end
 
-
-
 local function earn(amount)
 	COOKIE.count=sanitizeNumber(COOKIE.count+amount)
 	COOKIE.total=sanitizeNumber(COOKIE.total+amount)
@@ -583,13 +677,112 @@ local function notifyPlayer(text,seconds)
 	Run.noticeTime=seconds
 end
 
+-- Settle elapsed time at each spawn and boost boundary. Wrinklers sleep offline.
+local function produce(dt)
+	local remaining=dt
+	while remaining>0 do
+		local spawning=COOKIE.total>=1e9 and Run.base>0 and Run.attached<3 and not Run.confirm
+		local span=spawning and math.min(remaining,Run.spawn) or remaining
+		local boosted=math.min(span,Run.boost)
+		local gross=Run.base*(span+2*boosted)
+		for i,bank in ipairs(Run.banks) do
+			if bank>=0 then Run.banks[i]=sanitizeNumber(bank+gross*0.05) end
+		end
+		earn(gross*(1-0.05*Run.attached))
+		Run.boost=Run.boost-boosted
+		remaining=remaining-span
+		if spawning then
+			Run.spawn=Run.spawn-span
+			if Run.spawn<=0 then
+				for i,bank in ipairs(Run.banks) do
+					if bank<0 then Run.banks[i]=0 break end
+				end
+				Run.spawn=120
+				updateRate()
+			end
+		end
+		if boosted>0 and Run.boost==0 then updateRate() end
+	end
+end
+
+local function advanceExtras(dt)
+	growSugar(dt)
+	Run.calendar=Run.calendar+dt
+	if Run.calendar>=30 then
+		Run.calendar=0
+		checkSeason()
+	end
+	if Run.season>0 then
+		if Run.eventLife>0 then
+			Run.eventLife=math.max(0,Run.eventLife-dt)
+		else
+			Run.nextEvent=Run.nextEvent-dt
+			if Run.nextEvent<=0 then Run.eventLife,Run.nextEvent=15,90 end
+		end
+	end
+end
+
+local slots={{93,183},{227,183},{227,53}}
+local function payout(bank)
+	return bank*(Run.permanent[5] and 2 or 1.5)
+end
+local function popWrinklers(slot)
+	local reward=0
+	for i,bank in ipairs(Run.banks) do
+		if bank>=0 and (not slot or i==slot) then
+			reward=reward+payout(bank)
+			Run.banks[i]=-1
+		end
+	end
+	updateRate()
+	earn(reward)
+	notifyPlayer("POPPED  "..formatRateCompact(reward),3)
+end
+
+local function collectEvent()
+	local i=Run.season
+	Run.eventLife=0
+	Run.finds[i]=math.min(5,Run.finds[i]+1)
+	local amount=math.max(25*getCursorTapAmount(),Run.base*60)
+	earn(amount)
+	refreshProduction()
+	notifyPlayer(seasons[i][1].."  "..formatNumberCompact(amount),4)
+end
+
+local function hit(x,y,r)
+	return (TOUCHx-x)^2+(TOUCHy-y)^2<=r*r
+end
+
+local function collectPickup()
+	local touched=TOUCHx~=0 or TOUCHy~=0
+	local first=touched and not Run.wasTouched
+	Run.wasTouched=touched
+	if not touched then Run.pickupTouch=false end
+	if not first or Run.confirm then return end
+	if Run.goldLife>0 and hit(Run.gx,Run.gy,29) then
+		Run.goldLife=0
+		Run.gold=Run.gold+1
+		Run.boost=Run.permanent[4] and 45 or 30
+		Run.noticeTime=0
+		updateRate()
+	elseif Run.eventLife>0 and hit(93,53,17) then
+		collectEvent()
+	else
+		local slot
+		for i,pos in ipairs(slots) do
+			if Run.banks[i]>=0 and hit(pos[1],pos[2],17) then slot=i break end
+		end
+		if not slot then return end
+		popWrinklers(slot)
+	end
+	Run.pickupTouch=true
+	TOUCHYstatus="NOT PRESSED"
+end
+
 local function advance(dt)
 	if dt<=0 then return end
-	-- Split a long frame at the expiration boundary of the temporary bonus.
-	local boosted=math.min(dt,Run.boost)
-	earn(Run.base*(dt+2*boosted))
-	Run.boost=Run.boost-boosted
-	if boosted>0 and Run.boost==0 then CpS=Run.base end
+	produce(dt)
+	advanceExtras(dt)
 	Run.played=Run.played+dt
 	Run.autosave=Run.autosave+dt
 	Run.noticeTime=math.max(0,Run.noticeTime-dt)
@@ -605,21 +798,6 @@ local function advance(dt)
 		end
 	end
 end
-
-local function collectGold()
-	local touched=TOUCHx~=0 or TOUCHy~=0
-	if Run.goldLife>0 and touched and not Run.wasTouched
-		and (TOUCHx-Run.gx)^2+(TOUCHy-Run.gy)^2<=29^2 then
-		Run.goldLife=0
-		Run.gold=Run.gold+1
-		Run.boost=30
-		Run.noticeTime=0
-		CpS=Run.base*3
-		TOUCHYstatus="NOT PRESSED"
-	end
-	Run.wasTouched=touched
-end
-
 
 local SAVE,BAK,TMP="/ccsave.sav","/ccsave.bak","/ccsave.tmp"
 
@@ -644,10 +822,57 @@ local function checksum(text)
 	return tostring(n)
 end
 
+local function legacyFields(fields,ascending)
+	fields[67]=ascending and earnedPrestige(COOKIE.total) or Run.prestige
+	fields[68]=Run.ascensions+(ascending and 1 or 0)
+	local flags,levels={},{}
+	for i=1,#permanent do flags[i]=Run.permanent[i] and "1" or "0" end
+	fields[69]=table.concat(flags)
+	fields[70],fields[71]=Run.lumps,Run.growth
+	for i,c in ipairs(Run.buildings) do levels[i]=tostring(c.sugar) end
+	fields[72]=table.concat(levels)
+	for i=1,3 do fields[72+i]=Run.banks[i] end
+	fields[76]=ascending and 120 or Run.spawn
+	for i=1,4 do fields[76+i]=Run.finds[i] end
+	if not ascending then return end
+	-- Build the reset as a new save before mutating the live bakery.
+	for _,i in ipairs({1,2,4,5,6,10,11,13,15,17}) do fields[i]=0 end
+	for _,i in ipairs({7,8,9,12,14,16,18}) do fields[i]=-1 end
+	for i=19,26 do fields[i],fields[i+8]=1,0 end
+	fields[35],fields[36]=string.rep("0",#CURSOR_UPGRADES),1
+	for i=42,64,2 do fields[i],fields[i+1]=0,1 end
+end
+
+local function validLegacy(f)
+	if f[67]<0 or f[67]%1~=0 or f[67]>earnedPrestige(f[3]) then return false end
+	if f[68]<0 or f[68]%1~=0 or f[68]>f[67] or (f[67]>0 and f[68]==0) then return false end
+	local spent=0
+	for i,p in ipairs(permanent) do
+		if f[69]:sub(i,i)=="1" then spent=spent+p[2] end
+	end
+	if spent>f[67] or f[70]<0 or f[70]>1e9 or f[70]%1~=0 or f[71]>3 then return false end
+	if (f[71]==-1)~=(f[3]<1e6) then return false end
+	for i=73,75 do if f[i]~=-1 and f[3]<1e9 then return false end end
+	if f[76]<=0 or f[76]>120 then return false end
+	for i=77,80 do if f[i]<0 or f[i]>5 or f[i]%1~=0 then return false end end
+	return true
+end
+
+local function restoreLegacy(f)
+	Run.prestige,Run.ascensions=f[67],f[68]
+	for i=1,#permanent do Run.permanent[i]=f[69]:sub(i,i)=="1" end
+	Run.lumps,Run.growth=f[70],f[71]
+	for i,c in ipairs(Run.buildings) do c.sugar=tonumber(f[72]:sub(i,i)) end
+	for i=1,3 do Run.banks[i]=f[72+i] end
+	Run.spawn=f[76]
+	for i=1,4 do Run.finds[i]=f[76+i] end
+end
+
 -- Positions 1..36 mirror the original saves. The header and checksum distinguish
 -- a damaged new save from an older record with fewer fields.
 -- 42..65 store count and multiplier pairs. 66 stores achievement flags.
-local function encode(stamp)
+-- 67..80 store prestige, permanent perks, sugar, wrinklers and seasonal finds.
+local function encode(stamp,ascending)
 	local fields={COOKIE.count,GRANDMA.count,COOKIE.total,CURSOR.count,FARM.count,MINE.count,
 		GRANDMA.currency,FARM.currency,MINE.currency,justcurrency,
 		FACTORY.count,FACTORY.currency,BANK.count,BANK.currency,
@@ -672,17 +897,18 @@ local function encode(stamp)
 	local bits={}
 	for i=1,#goals do bits[i]=Run.awards[i] and "1" or "0" end
 	fields[66]=table.concat(bits)
+	legacyFields(fields,ascending)
 	for i,v in ipairs(fields) do
 		if type(v)=="number" then fields[i]=string.format("%.17g",v) end
 	end
-	local body="CC13#"..table.concat(fields,"#")
+	local body="CC14#"..table.concat(fields,"#")
 	return body.."#"..checksum(body)
 end
 
 local function decode(raw)
 	if not raw then return nil end
 	local prefix=raw:sub(1,5)
-	local legacy=prefix~="CC12#" and prefix~="CC13#"
+	local legacy=prefix~="CC12#" and prefix~="CC13#" and prefix~="CC14#"
 	if not legacy then
 		local body,hash=raw:match("^(.*)#(%d+)$")
 		if not body or hash~=checksum(body) then return nil end
@@ -690,7 +916,13 @@ local function decode(raw)
 	end
 	local f={}
 	for v in (raw:gsub("#$","").."#"):gmatch("([^#]*)#") do
-		if #f==65 then
+		if #f==68 then
+			if #v~=#permanent or v:find("[^01]") then return nil end
+			f[69]=v
+		elseif #f==71 then
+			if #v~=#catalog or v:find("[^0-9]") then return nil end
+			f[72]=v
+		elseif #f==65 then
 			if #v~=#goals or v:find("[^01]") then return nil end
 			f[66]=v
 		elseif #f==34 then
@@ -704,7 +936,7 @@ local function decode(raw)
 	end
 	if legacy then
 		if #f~=34 and #f~=36 then return nil end
-	elseif #f~=(prefix=="CC13#" and 66 or 41) then return nil end
+	elseif #f~=(prefix=="CC14#" and 80 or (prefix=="CC13#" and 66 or 41)) then return nil end
 	if f[1]<0 or f[3]<0 then return nil end
 	for _,i in ipairs({2,4,5,6,11,13,15,17}) do
 		if f[i]<0 or f[i]>5000 or f[i]%1~=0 then return nil end
@@ -726,6 +958,7 @@ local function decode(raw)
 			if f[i]<0 or f[i]>5000 or f[i]%1~=0 or not levels[f[i+1]] then return nil end
 		end
 	end
+	if f[67] and not validLegacy(f) then return nil end
 	return f
 end
 
@@ -746,9 +979,9 @@ local function moveSlot(from,to)
 	assert(System.doesFileExist(to) and not System.doesFileExist(from))
 end
 
-local function writeSave()
+local function writeSave(ascending)
 	local stamp=math.max(clockSeconds(),Run.stamp)
-	local raw=encode(stamp)
+	local raw=encode(stamp,ascending)
 	assert(decode(raw))
 	-- A crash between rotations can leave the only good file in the temp slot.
 	local primary=decode(readSlot(SAVE))
@@ -820,6 +1053,7 @@ function continue()
 				end
 			end
 		end
+		if f[67] then restoreLegacy(f) end
 		loadCursorUpgrades(f[35])
 		CURSOR_UPGRADE_INDEX=f[36] or 1
 		CURSOR_SUBITEM_INDEX=0
@@ -830,16 +1064,91 @@ function continue()
 	restoreFacilities()
 	local now=clockSeconds()
 	if f and Run.stamp>0 and now>Run.stamp then
-		Run.credited=Run.base*0.25*math.min(now-Run.stamp,8*3600)
+		if f[67] then growSugar(now-Run.stamp) end
+		Run.credited=Run.base*(Run.permanent[3] and 0.5 or 0.25)*math.min(now-Run.stamp,8*3600)
 		earn(Run.credited)
 		Run.away=sanitizeNumber(Run.away+Run.credited)
 		checkGoals()
 		if Run.credited>0 then notifyPlayer("AWAY  "..formatRateCompact(Run.credited),8) end
 	end
 	if f and path~=SAVE then notifyPlayer("SAVE RESTORED",6) end
-	if f and (Run.credited>0 or not f[66] or path~=SAVE) then save() end
+	if f and (Run.credited>0 or not f[67] or path~=SAVE or (Run.growth>=0 and now>Run.stamp)) then save() end
 	Timer.reset(timer)
 	Run.lastTick=0
+end
+
+local function startBakery()
+	TAP_POPUPS={}
+	justcurrency=0
+	CURSOR_SUBITEM_INDEX,CURSOR_UPGRADE_INDEX=0,1
+	loadCursorUpgrades(nil)
+	COOKIE={size=1,count=0,total=0}
+	beginSession()
+	continue()
+end
+
+local function ascend()
+	Run.confirm=false
+	if Run.attached>0 or earnedPrestige(COOKIE.total)<=Run.prestige or not save() then return end
+	-- The first save checkpoints the old run. A successful rotation retains it as BAK.
+	if not pcall(writeSave,true) then
+		Run.saveFailed=true
+		pcall(function()
+			removeSlot(TMP)
+			if not System.doesFileExist(SAVE) then moveSlot(BAK,SAVE) end
+		end)
+		return
+	end
+	startBakery()
+	Run.stats,Run.legacy=true,2
+	notifyPlayer("ASCENDED  LV "..Run.prestige,4)
+end
+
+local function buyPermanent()
+	local i=Run.choice
+	if Run.permanent[i] or chipsLeft()<permanent[i][2] then return end
+	Run.permanent[i]=true
+	if not save() then Run.permanent[i]=nil end
+	refreshProduction()
+end
+
+local function tendSugar()
+	local c=Run.buildings[Run.choice]
+	local balance,growth,level=Run.lumps,Run.growth,c.sugar
+	if pressedOnce(KEY_Y) and growth>=1 then
+		local ripe=math.floor(growth)
+		Run.lumps,Run.growth=balance+ripe,growth-ripe
+	elseif pressedOnce(KEY_A) and level<9 and balance>=level+1 then
+		Run.lumps,c.sugar=balance-level-1,level+1
+	else return end
+	if not save() then Run.lumps,Run.growth,c.sugar=balance,growth,level end
+	refreshProduction()
+end
+
+local function legacyInput()
+	if Run.confirm then
+		if pressedOnce(KEY_B) then Run.confirm=false
+		elseif pressedOnce(KEY_START) then ascend() end
+		return
+	end
+	if pressedOnce(KEY_B) then Run.legacy=0 return end
+	local page=Run.legacy
+	if pressedOnce(KEY_DLEFT) or pressedOnce(KEY_DRIGHT) then
+		Run.legacy=(page-1+(pressedOnce(KEY_DLEFT) and -1 or 1))%4+1
+		Run.choice=Run.legacy==3 and STORE.stat+1 or 1
+		return
+	end
+	local rows=page==2 and #permanent or (page==3 and #catalog or 1)
+	if pressedOnce(KEY_DUP) then Run.choice=(Run.choice-2)%rows+1 return end
+	if pressedOnce(KEY_DDOWN) then Run.choice=Run.choice%rows+1 return end
+	if Run.readOnly then return end
+	if (page==1 or page==4) and pressedOnce(KEY_Y) and Run.attached>0 then
+		popWrinklers()
+	elseif page==1 and pressedOnce(KEY_A) and Run.attached==0 and earnedPrestige(COOKIE.total)>Run.prestige then
+		Run.confirm=true
+		TOUCHYstatus="NOT PRESSED"
+	elseif page==2 and pressedOnce(KEY_A) then buyPermanent()
+	elseif page==3 then tendSugar() end
 end
 
 local function updateGame()
@@ -849,13 +1158,18 @@ local function updateGame()
 	if Run.autosave>=60 then
 		if save() then notifyPlayer("SAVED",1.4) end
 	end
-	collectGold()
+	collectPickup()
+	if Run.legacy>0 then
+		legacyInput()
+		return
+	end
 	if pressedOnce(KEY_B) then
 		Run.stats=not Run.stats
 		Run.page=0
 		return
 	end
 	if Run.stats then
+		if pressedOnce(KEY_START) then Run.legacy,Run.choice=1,1 return end
 		local pages=1+math.ceil(#goals/6)
 		if pressedOnce(KEY_DRIGHT) or pressedOnce(KEY_DDOWN) then Run.page=(Run.page+1)%pages end
 		if pressedOnce(KEY_DLEFT) or pressedOnce(KEY_DUP) then Run.page=(Run.page-1)%pages end
@@ -913,10 +1227,8 @@ local muted=Color.new(188,203,230)
 local amber=Color.new(255,205,86)
 local mint=Color.new(121,239,192)
 local shade=Color.new(16,20,32,215)
-local rim=Color.new(157,82,15)
-local chip=Color.new(101,53,23)
-local light=Color.new(255,245,171)
-local glow=Color.new(255,213,69,95)
+local shimmer={}
+for i=0,15 do shimmer[i]=Color.new(255,255,255,150+7*i) end
 
 -- Align to the measured glyph widths of the bundled font.
 local function label(x,y,s,color,maxWidth,alignRight,scale)
@@ -940,6 +1252,14 @@ local function label(x,y,s,color,maxWidth,alignRight,scale)
 	end
 end
 
+local function drawSplash()
+	-- Shift the port credit up, keeping both credits under the same fade.
+	Graphics.fillRect(0,400,0,240,white)
+	Graphics.drawPartialImage(0,0,0,34,400,206,titlecreckeryop)
+	Graphics.drawImage(40,132,slopbrewCredit)
+	Graphics.fillRect(0,400,0,240,Color.new(0,0,0,rota))
+end
+
 local function statRow(row,title,value)
 	local y=52+row*24
 	if row%2==0 then Graphics.fillRect(12,388,y-11,y+11,panel) end
@@ -947,7 +1267,125 @@ local function statRow(row,title,value)
 	label(378,y,value,white,163,true)
 end
 
+-- Icons 1..4 are legacy rewards. 5..8 mark annual events.
+local function icon(i,x,y)
+	Graphics.drawPartialImage(x-16,y-16,(i-1)*32,0,32,32,shop.Endgame)
+end
+
+local function drawPickups()
+	for i,pos in ipairs(slots) do
+		if Run.banks[i]>=0 then
+			icon(4,pos[1],pos[2]+math.floor(1.5*math.sin(4*Run.played+i)))
+		end
+	end
+	if Run.eventLife>0 then
+		icon(4+Run.season,93,53)
+		Graphics.fillRect(79,107,70,73,ink)
+		Graphics.fillRect(79,79+math.ceil(28*Run.eventLife/15),70,73,mint)
+	end
+end
+
+local function footer(hint)
+	Graphics.fillRect(0,400,209,240,panel)
+	label(13,224,Run.readOnly and "SAVE UNREADABLE" or hint,Run.readOnly and red or mint,294,false,0.62)
+	label(387,224,Run.confirm and "B CANCEL" or "B BACK",white,74,true,0.61)
+end
+
+local function meter(y,progress)
+	Graphics.fillRect(18,382,y,y+5,panel)
+	if progress>0 then Graphics.fillRect(18,18+math.ceil(364*math.min(1,progress)),y,y+5,amber) end
+end
+
+local function drawAscension()
+	local level=earnedPrestige(COOKIE.total)
+	local gain=level-Run.prestige
+	if Run.confirm then
+		label(20,61,"START A NEW BAKERY",amber,355,false,0.9)
+		label(20,92,"RESET COOKIES AND BUILDINGS",white,355,false,0.72)
+		label(20,114,"RESET SHOP AND CURSOR UPGRADES",white,355,false,0.72)
+		label(20,146,"KEEP STATS  MILK  LUMPS AND LEVELS",mint,355,false,0.66)
+		label(20,167,"KEEP PERMANENT AND EVENT BONUSES",mint,355,false,0.66)
+		label(20,192,"GAIN "..gain.." PRESTIGE AND "..gain..(gain==1 and " CHIP" or " CHIPS"),amber,355,false,0.7)
+		footer("START  CONFIRM ASCENSION")
+		return
+	end
+	statRow(0,"PRESTIGE LEVEL",tostring(Run.prestige))
+	statRow(1,"CHIPS TO SPEND",tostring(chipsLeft()))
+	statRow(2,"ASCENSIONS",tostring(Run.ascensions))
+	statRow(3,"LIFETIME BAKED",formatNumberCompact(COOKIE.total))
+	local nextCost=prestigeCost(level+1)
+	statRow(4,"NEXT LEVEL",level==prestigeCap and "MAX" or formatNumberCompact(nextCost))
+	meter(164,level==prestigeCap and 1 or COOKIE.total/nextCost)
+	label(18,189,"EACH LEVEL ADDS 1 PERCENT CPS",muted,360,false,0.62)
+	if Run.attached>0 and gain>0 then footer("Y  POP WRINKLERS FIRST")
+	elseif gain>0 then footer("A  REVIEW ASCENSION   GAIN "..gain)
+	else footer("RIGHT  PERMANENT UPGRADES") end
+end
+
+local function drawPermanent()
+	label(18,53,"CHIPS  "..chipsLeft(),amber,170,false,0.72)
+	label(382,53,"UP DOWN  CHOOSE",muted,180,true,0.6)
+	for i,p in ipairs(permanent) do
+		local y=51+i*21
+		local active=i==Run.choice
+		if active then Graphics.fillRect(12,388,y-10,y+10,panel) end
+		if active then Graphics.fillRect(12,15,y-10,y+10,mint) end
+		label(23,y,p[1],active and mint or white,218,false,0.66)
+		label(378,y,Run.permanent[i] and "OWNED" or tostring(p[2]),Run.permanent[i] and mint or amber,110,true,0.66)
+	end
+	local item=permanent[Run.choice]
+	label(18,197,item[3],white,365,false,0.61)
+	footer(Run.permanent[Run.choice] and "PERMANENTLY OWNED" or
+		(chipsLeft()>=item[2] and "A  BUY FOR "..item[2] or "NEED "..item[2]..(item[2]==1 and " CHIP" or " CHIPS")))
+end
+
+local function drawSugar()
+	local c=Run.buildings[Run.choice]
+	local ripe=math.max(0,math.floor(Run.growth))
+	statRow(0,"SUGAR LUMPS",tostring(Run.lumps))
+	local seconds=math.ceil((1-Run.growth+ripe)*lumpPeriod())
+	local minutes=math.ceil(seconds/60)
+	local eta=string.format("%02dH %02dM",math.floor(minutes/60),minutes%60)
+	statRow(1,"NEXT LUMP",Run.growth<0 and "BAKE 1 MILLION" or (ripe==3 and "FULL" or eta))
+	meter(92,ripe==3 and 1 or math.max(0,Run.growth-ripe))
+	label(18,115,"UP DOWN  CHOOSE A BUILDING",muted,360,false,0.61)
+	statRow(4,c.name,"LEVEL "..c.sugar)
+	statRow(5,"PERMANENT CPS",string.format("X%.1f",1+c.sugar*0.1))
+	label(20,193,c.sugar==9 and "MAX LEVEL" or "NEXT LEVEL COST  "..(c.sugar+1),amber,360,false,0.65)
+	footer("Y  HARVEST "..ripe.."     A  LEVEL UP")
+end
+
+local function drawEvents()
+	local bank=0
+	for _,n in ipairs(Run.banks) do if n>=0 then bank=bank+payout(n) end end
+	for i,s in ipairs(seasons) do
+		local y=57+(i-1)*35
+		if Run.season==i then Graphics.fillRect(10,390,y-17,y+16,panel) end
+		icon(4+i,30,y)
+		label(52,y,s[1],Run.season==i and mint or white,140,false,0.62)
+		label(202,y,s[5],muted,92,false,0.57)
+		label(382,y,Run.finds[i]==5 and "EARNED" or Run.finds[i].." OF 5",amber,72,true,0.62)
+	end
+	label(15,191,Run.attached.." WRINKLERS",white,145,false,0.65)
+	local hint=COOKIE.total<1e9 and "BAKE 1 BILLION" or (Run.attached==0 and (Run.base>0 and "NEXT  "..math.ceil(Run.spawn).."S" or "NEEDS ACTIVE CPS") or "Y  POP  "..formatRateCompact(bank))
+	label(385,191,hint,mint,209,true,0.62)
+	footer("5 FINDS  EARN 5 PERCENT CPS")
+end
+
+local pageNames={"Ascension","Permanent upgrades","Sugar lumps","Seasonal events"}
+local function drawLegacy()
+	Graphics.fillRect(0,400,0,240,ink)
+	icon(Run.legacy,24,20)
+	label(48,20,pageNames[Run.legacy],amber,235,false,0.76)
+	if not Run.confirm then label(386,20,"D-PAD  "..Run.legacy.." OF 4",muted,99,true,0.6) end
+	if Run.legacy==1 then drawAscension()
+	elseif Run.legacy==2 then drawPermanent()
+	elseif Run.legacy==3 then drawSugar()
+	else drawEvents() end
+end
+
 local function drawStats()
+	if Run.legacy>0 then drawLegacy() return end
 	Graphics.fillRect(0,400,0,240,ink)
 	Graphics.fillRect(16,20,11,29,amber)
 	label(381,20,"D-PAD  PAGES   B  BACK",mint,155,true,0.59)
@@ -982,16 +1420,12 @@ local function drawStats()
 	statRow(7,"TIME PLAYED",string.format("%dH  %02dM",math.floor(mins/60),mins%60))
 end
 
-local chips={{-10,-8},{4,-12},{11,2},{-4,3},{-9,12},{5,13}}
 local function drawGolden()
 	local x,y=Run.gx,Run.gy
-	Graphics.drawCircle(x,y,28+math.floor(2*math.sin(Run.played*6)),glow)
-	Graphics.drawCircle(x,y+2,23,rim)
-	Graphics.drawCircle(x,y,22,light)
-	Graphics.drawCircle(x,y+1,20,amber)
-	for _,p in ipairs(chips) do Graphics.drawCircle(x+p[1],y+p[2],3,chip) end
-	Graphics.fillRect(x+13,x+15,y-24,y-12,white)
-	Graphics.fillRect(x+8,x+20,y-19,y-17,white)
+	-- Keep the cookie fixed on the touch target. Only the glints pulse.
+	local pulse=math.floor(8+7.5*math.sin(Run.played*5))
+	Graphics.drawPartialImage(x-32,y-32,0,0,64,64,goldenCookie)
+	Graphics.drawPartialImage(x-32,y-32,0,64,64,64,goldenCookie,shimmer[pulse])
 	Graphics.fillRect(x-20,x+20,y+28,y+31,ink)
 	Graphics.fillRect(x-20,x-20+math.ceil(40*Run.goldLife/14),y+28,y+31,amber)
 end
@@ -1000,23 +1434,30 @@ local function drawHud()
 	Graphics.fillRect(0,320,0,26,shade)
 	label(9,13,Run.stats and "B  BACK" or "B  STATS",white,111,false,0.67)
 	local caption="START  X"..Run.bulk
-	if Run.stats then caption="LIVE"
+	if Run.confirm then caption="START  CONFIRM"
+	elseif Run.legacy>0 then caption="LEFT RIGHT  PAGES"
+	elseif Run.stats then caption="START  LEGACY"
 	elseif status=="SELL menu" then caption="SELL  X1"
 	elseif CURSOR_SUBITEM_INDEX>0 then caption="UPGRADE  "..CURSOR_SUBITEM_INDEX end
 	label(311,13,caption,amber,181,true,0.68)
+	if Run.confirm then return end
+	drawPickups()
 	if Run.goldLife>0 then drawGolden() end
 	local notice,color
 	if Run.readOnly then notice,color="SAVE UNREADABLE",red
 	elseif Run.saveFailed then notice,color="SAVE FAILED",red
 	elseif Run.boost>0 then notice,color="X3 CPS  X5 TAP   "..math.ceil(Run.boost).."S",amber
 	elseif Run.goldLife>0 then notice,color="TAP THE GOLD",amber
-	elseif Run.noticeTime>0 then notice,color=Run.notice,mint end
+	elseif Run.noticeTime>0 then notice,color=Run.notice,mint
+	elseif Run.eventLife>0 then notice,color=seasons[Run.season][1].."  TAP",amber
+	elseif Run.growth>=1 and not Run.stats then notice,color="SUGAR READY  B THEN START",mint
+	elseif Run.legacy==3 and Run.growth>=1 then notice,color="Y  HARVEST SUGAR",mint
+	elseif Run.attached>0 then notice,color="TAP WRINKLERS TO POP",amber end
 	if notice then
 		Graphics.fillRect(5,242,209,235,shade)
 		label(13,222,notice,color,221,false,0.7)
 	end
 end
-
 
 function ScreenButton(xbut,ybut,i,st)
 	Buttons.sizex[i] = Graphics.getImageWidth(Buttons.texture[i])
@@ -1105,8 +1546,8 @@ local function drawFacilities(selected)
 		Graphics.fillRect(0,240,136,196,shade)
 		label(6,146,c.name,amber,151,false,0.72)
 		label(235,146,"X"..c.upgrade,white,65,true,0.65)
-		label(6,166,"EACH  "..formatRateCompact(c.rate*Run.milk).." CPS",white,227,false,0.65)
-		label(6,185,"TOTAL  "..formatRateCompact(c.count*c.rate*Run.milk).." CPS",mint,227,false,0.65)
+		label(6,166,"EACH  "..formatRateCompact(c.rate*Run.multiplier).." CPS",white,227,false,0.65)
+		label(6,185,"TOTAL  "..formatRateCompact(c.count*c.rate*Run.multiplier).." CPS",mint,227,false,0.65)
 	else
 		local first=math.floor(Run.scroll/71)+1
 		for n=first,math.min(first+2,#Run.facilities) do
@@ -1233,10 +1674,10 @@ local function drawShop()
 		label(38,232,"EARNED  "..Run.lastAward,amber,198,false,0.54)
 	else
 		label(38,232,string.format("MILK X%.2f",Run.milk),mint,108,false,0.56)
+		if Run.prestige>0 then label(232,232,"LV "..Run.prestige,amber,84,true,0.56)
+		elseif COOKIE.total>=1e12 then label(232,232,"B  START",amber,84,true,0.56) end
 	end
 end
-
-
 
 pi=3.1415
 timer = Timer.new()
@@ -1273,8 +1714,10 @@ while System.mainLoop() do
 		if SHINE.rot >= 2*pi then SHINE.rot = SHINE.rot-2*pi end
 		CURSOR.rot=CURSOR.rot+CURSOR.speed
 		if CURSOR.rot >= 2*pi then CURSOR.rot = CURSOR.rot-2*pi end
-		alternativeclick()
-		TOUCHCHECK()
+		if not Run.confirm then
+			alternativeclick()
+			if not Run.pickupTouch then TOUCHCHECK() end
+		end
 		checkGoals()
 		Graphics.initBlend(TOP_SCREEN)
 		if Run.stats then drawStats() else drawShop() end
@@ -1286,7 +1729,7 @@ while System.mainLoop() do
 		Graphics.drawImageExtended(160, 120, 0, 0, 128, 128 ,0, COOKIE.size,COOKIE.size, Cookie)
 		drawTapPopups()
 		Graphics.drawImage(0, 0, Gradient)
-		ScreenButton(250,205,1,"MENU1")
+		if not Run.confirm then ScreenButton(250,205,1,"MENU1") end
 		Cursor()
 		drawHud()
 		Graphics.termBlend()
@@ -1300,8 +1743,7 @@ while System.mainLoop() do
 		end
 		elseif state=="LOADING" then
 		Graphics.initBlend(TOP_SCREEN)
-		Graphics.drawImage(0, 0, titlecreckeryop)
-		Graphics.fillRect(0,400,0,240,Color.new(0,0,0,rota))
+		drawSplash()
 		Graphics.termBlend()
 		if rota>0 and rotanum==0 then
 			rota=rota-5
@@ -1365,14 +1807,7 @@ while System.mainLoop() do
 		end]]--
 
 		if state == "LOADALL" then
-			TAP_POPUPS = {}
-			justcurrency = 0
-			CURSOR_SUBITEM_INDEX = 0
-			CURSOR_UPGRADE_INDEX = 1
-			loadCursorUpgrades(nil)
-			COOKIE = {size=1,count=0,total=0}
-			beginSession()
-			continue()
+			startBakery()
 			state="GAME"
 		end
 		elseif state=="OPTIONS" then
@@ -1392,7 +1827,7 @@ while System.mainLoop() do
 		statRow(4,"A  BUY OR SELL","SELECT  MODE")
 		statRow(5,"BATCH SIZE","START")
 		statRow(6,"UPGRADE","Y")
-		statRow(7,"STATS AND GOALS","B  THEN D-PAD")
+		statRow(7,"B  STATS","START  LEGACY")
 		Graphics.termBlend()
 		Graphics.initBlend(BOTTOM_SCREEN)
 		Graphics.drawImage(backx, backy, BackgroundTop1)
@@ -1411,8 +1846,6 @@ while System.mainLoop() do
 			Graphics.drawImage(83, 221, AUTHORTEXT)
 		end
 		Graphics.termBlend()
-
-
 
 	end
 	Screen.flip()

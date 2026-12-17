@@ -7,31 +7,33 @@ A Lua homebrew game for Nintendo 3DS. This fork builds on [Creckeryop’s origin
 [![Latest release](https://img.shields.io/github/v/release/slopbrew/3dsCookieClicker?style=flat-square)](https://github.com/slopbrew/3dsCookieClicker/releases/latest)
 ![Downloads](https://img.shields.io/github/downloads/slopbrew/3dsCookieClicker/total?style=flat-square)
 
-## Install v1.3.1
+## Install v1.4
 
-**Back up `/ccsave.sav` from the root of your SD card before installing.** This update replaces the installed game. It uses the same save format as v1.3. Saves from v1.0 through v1.2 convert on first play, and those older versions cannot read the converted file.
+**Back up `/ccsave.sav` from the root of your SD card before playing v1.4.** This update replaces the existing title. The first load converts your save. Older versions cannot read it afterward, so keep a separate copy if you want to return to a previous version.
 
 On a 3DS with custom firmware and an internet connection, open **FBI → Remote Install → Scan QR Code**. Scan the code below and confirm the installation.
 
-[![Scan in FBI to install 3DS Cookie Clicker v1.3.1](docs/CookieClicker-1.3.1-FBI-GitHub.png)](https://github.com/slopbrew/3dsCookieClicker/releases/download/v1.3.1/CookieClicker-1.3.1.cia)
+[![Scan in FBI to install 3DS Cookie Clicker v1.4](docs/CookieClicker-1.4-FBI-GitHub.png)](https://github.com/slopbrew/3dsCookieClicker/releases/download/v1.4/CookieClicker-1.4.cia)
 
-[Download the v1.3.1 CIA](https://github.com/slopbrew/3dsCookieClicker/releases/download/v1.3.1/CookieClicker-1.3.1.cia) · [Release notes and checksum](https://github.com/slopbrew/3dsCookieClicker/releases/tag/v1.3.1)
+[Download the v1.4 CIA](https://github.com/slopbrew/3dsCookieClicker/releases/download/v1.4/CookieClicker-1.4.cia) · [Release notes and checksum](https://github.com/slopbrew/3dsCookieClicker/releases/tag/v1.4) · [Legacy guide](docs/Legacy.md)
 
-For manual installation, copy the CIA to your SD card, open **FBI → SD**, select the file and choose **Install CIA**. FBI displays package version `1.0.4`. The game menu displays `1.3.1`.
+For manual installation, copy the CIA to your SD card, open **FBI → SD**, select the file and choose **Install CIA**. FBI displays package version `1.0.7`. The game menu displays `1.4`.
 
-## What’s new in v1.3.1
+## What’s new in v1.4
 
-The v1.2 blue shop and wooden frame are back. You can watch your facilities scroll on the left while you shop on the right. All 12 buildings added in v1.3 now have their own sprites and backgrounds.
+Press **B**, then **START** to open **Legacy**. Use the D-pad to switch pages or select an item.
 
-- Move the **Circle Pad up or down** to scroll through facilities without changing the selected building.
-- Move it **left or right** to jump five shop rows.
-- Press **D-pad left or right** to preview a facility and its production. On the cursor row, these buttons browse cursor perks.
+- **Ascension and prestige** unlock at 1 trillion lifetime cookies. Review what resets with **A**, then press **START** to confirm or **B** to cancel.
+- **Six permanent upgrades** let you spend prestige chips on stronger taps, higher production, longer golden boosts and more.
+- **Sugar lumps** unlock at 1 million lifetime cookies. Harvest them with **Y** and spend them to raise building levels that survive ascension.
+- **Wrinklers** appear after 1 billion lifetime cookies. Tap them to collect more than they stored.
+- **Four seasonal events** reward timed pickups. Complete each set for a permanent 5% production bonus.
 
-All 20 buildings, 100 shop upgrades, 24 achievements and milk bonuses carry over from v1.3. The original seven facilities retain their saved order. The newer facilities load after them in shop order.
+The classic shop stays in place. This release also adds the SLOPBREW splash credit and a textured golden cookie with a shimmering highlight.
 
-![Desktop previews of the classic shop with early and late buildings](docs/Classic-1.3.1-preview.png)
+The [Legacy guide](docs/Legacy.md) covers which upgrades carry over, chip costs, sugar growth, wrinkler payouts and the seasonal calendar.
 
-[Preview all 12 new facility scenes](docs/Classic-1.3.1-facilities.png)
+![Desktop previews of Legacy, the shop and the lower screen](docs/CookieClicker-1.4-preview.png)
 
 ## Controls
 
@@ -47,6 +49,11 @@ All 20 buildings, 100 shop upgrades, 24 achievements and milk bonuses carry over
 | START | Cycle between batches of 1, 10 and 100 in Buy mode |
 | Y | Upgrade the selected building in Buy mode |
 | B | Open live stats or return to the shop. Use the D-pad to turn achievement pages. |
+| B, then START | Open Legacy from Stats |
+| D-pad in Legacy | Left and right change pages. Up and down select an item. |
+| A in Legacy | Review ascension, buy a permanent upgrade or level up a building |
+| Y in Legacy | Harvest sugar on Sugar Lumps or pop all wrinklers on Ascension and Seasonal Events |
+| B in Legacy | Cancel or go back one screen |
 
 The displayed price covers the entire batch. Sales and upgrades are single transactions. Buy Thousand Fingers before the higher finger multipliers.
 
@@ -60,9 +67,9 @@ Press **B** and use the **D-pad** to see progress toward **24 achievements**. Ea
 
 ## Golden cookies and saves
 
-Tap a golden cookie within 14 seconds to triple production and multiply each tap by five for 30 seconds. The first appears after 35 to 55 seconds of gameplay. The next appears 90 to 180 seconds after collection or expiry. Bonuses end when you leave gameplay.
+Tap a golden cookie within 14 seconds to triple production and multiply each tap by five for 30 seconds, or 45 seconds with Long Shine. The first appears after 35 to 55 seconds of gameplay. The next appears 90 to 180 seconds after collection or expiry. Bonuses end when you leave gameplay.
 
-The game saves every 60 seconds during play and when you return to the game menu. It earns 25% of base production for up to eight hours between a timestamped save and the next load. The first import of a 1.0 or 1.1 save starts the clock. Tap counts, golden cookies, play time and offline statistics start with v1.2.
+The game saves every 60 seconds during play and when you return to the game menu. It earns 25% of base production (50% with Night Shift) for up to eight hours between a timestamped save and the next load. The first import of a 1.0 or 1.1 save starts the clock. Tap counts, golden cookies, play time and offline statistics start with v1.2.
 
 The previous valid save rotates to `/ccsave.bak`. If the main file is missing or damaged, the game checks the verified temporary file and then the backup. If no existing file can be read, saving is disabled to protect those files. Reset in Options clears all three slots.
 
@@ -75,6 +82,10 @@ The previous valid save rotates to `/ccsave.bak`. If the main file is missing or
 ## Desktop tests
 
 With Python, Pillow and Lupa installed, run `python tests/test_game.py` from the repository root. Pass an extracted RomFS directory as the first argument to test a packaged build. The tests run the Lua game loop with simulated controls, timers and SD storage.
+
+## Facility artwork
+
+[Preview all 12 additional facility scenes](docs/Classic-1.3.1-facilities.png)
 
 ## Original 3DS gameplay
 
