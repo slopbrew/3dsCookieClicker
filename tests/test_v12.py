@@ -1,0 +1,156 @@
+from pathlib import Path
+import sys,re
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'lib'))
+from lupa.lua53 import LuaRuntime
+from PIL import Image
+path = Path(sys.argv[1] if len(sys.argv)>1 else Path(__file__).resolve().parents[1])
+src=(path/'index.lua').read_text(encoding='utf-8')
+lua=LuaRuntime(register_eval=False,register_builtins=False)
+lua.globals().sizes=lua.table()
+for p in (path/'data').rglob('*'):
+    if not p.is_file(): continue
+    dim=(1,1)
+    if p.suffix=='.png':
+        with Image.open(p) as f:
+            dim=f.size
+            f.verify()
+    lua.globals().sizes['romfs:/'+p.relative_to(path).as_posix()]=lua.table_from(dim)
+lua.execute("""
+function noop() end
+local function stub(t) return setmetatable(t,{__index=function() return noop end}) end
+local cwd='/'
+local function chdir(p) if p then cwd=p end return cwd end
+local count=0
+local function load(p) assert(sizes[p],p) count=count+1 return {size=sizes[p]} end
+local function free(p) assert(p and not p.free) p.free=true count=count-1 end
+function images() return count end
+Graphics=stub{loadImage=load,freeImage=free,getImageWidth=function(i)return i.size[1] end,getImageHeight=function(i)return i.size[2] end}
+Color={new=noop}
+Screen=stub{}
+Sound=stub{openOgg=function(p) assert(sizes[p]) end}
+files={}
+millis=0
+hour,minute,second,day,month,year=12,30,0,17,12,2026
+function tick(dt) millis=millis+dt; step() end
+function press(button) step(button); step() end
+main='/ccsave.sav'; bak='/ccsave.bak'; tmp='/ccsave.tmp'
+System={getTime=function()return hour,minute,second end,getDate=function()return 1,day,month,year end,
+currentDirectory=chdir, getBatteryLife=function()return 4 end,
+doesFileExist=function(p) return sizes[p]~=nil or files[p]~=nil end,
+deleteFile=function(p) files[p]=nil end,
+renameFile=function(a,b) if noMove==a then return end;assert(files[a] and not files[b]);files[b]=files[a];files[a]=nil end,
+mainLoop=function() coroutine.yield() return not quit end,
+takeScreenshot=function() error("screenshot") end}
+FCREATE=2 FREAD=0
+io={open=function(p,mode)
+  assert(p==main or p==bak or p==tmp)
+  if mode==2 then assert(p==tmp);files[p]='' else assert(files[p]) end
+  return p end,read=function(p)return files[p] end,size=function(p)return #files[p] end,
+write=function(p,o,s,n) assert(#s==n and p==tmp); files[p]=badWrite and s:sub(1,8) or s end,close=noop}
+Timer=stub{getTime=function(t)return millis-t.start end,new=function()return {start=millis} end,reset=function(t)t.start=millis end}
+function near(x,y) assert(math.abs(x-y)<1e-6*math.max(1,math.abs(y)),tostring(x)..' expected '..tostring(y)) end
+function fresh() back();files={};start() end
+function reload() state='MENU';start() end
+keys={} tx,ty=0,0
+Controls={read=function()return keys end,check=function(t,k)return t[k] end, readTouch=function()return tx,ty end,readCirclePad=function()return 0,0 end}
+function step(k,x,y)
+ keys={} for key in string.gmatch(k or '', '%S+') do keys['KEY_'..key]=true end
+ tx,ty=x or 0,y or 0
+ local ok,msg=coroutine.resume(game)
+ if not ok then error(debug.traceback(game,msg)) end
+ assert(coroutine.status(game)=='suspended')
+end
+function start() step('',140,55) step() assert(state=='GAME',state) step() end
+function back() step('',260,215) step() assert(state=='MENU',state) end
+""")
+for key in set(re.findall(r'KEY_\w+',src)): lua.globals()[key]=key
+lua.globals().program=lua.compile(src,name='index.lua')
+lua.execute("game=coroutine.create(program); step(); System.wait=function(ms) millis=millis+ms end; for i=1,105 do step() end; assert(state=='MENU' and version=='1.2'); start()")
+fail=[]
+def test(name,script):
+    try: lua.execute(script); print('PASS',name)
+    except Exception as e: print('FAIL',name,str(e)[:720]);fail.append(name)
+test('billion threshold','COOKIE.count=999999999; step("X"); step(); assert(COOKIE.count==1e9 and state=="GAME"); step("L"); step(); assert(COOKIE.count>1e9)')
+test('old save',"""files[main]='1000000001#1#1000000002#50#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#';continue();step();assert(COOKIE.count==1000000001 and CURSOR.upgrade==2 and CURSOR_CLICK_MULT==1 and state=='GAME')""")
+test('sell mode guard',"""step('DRIGHT');step(); step('SELECT');step(); local b=COOKIE.count;step('A');step();assert(b==COOKIE.count and not CURSOR_UPGRADES[1].bought)""")
+test('overlapping shoulders',"""local b=COOKIE.count;local amount=getCursorTapAmount();step('L');step('L R');step();assert(COOKIE.count-b==2*amount)""")
+test('out-of-order bonus',"""status='BUY menu';CURSOR.count=50; COOKIE.count=20000000; loadCursorUpgrades(nil); CURSOR_UPGRADE_INDEX=5;buyCurrentCursorUpgrade();assert(not CURSOR_UPGRADES[5].bought and COOKIE.count==20000000)""")
+test('purchase persistence',"""loadCursorUpgrades(nil); COOKIE.count=20000000;CURSOR_UPGRADE_INDEX=4;buyCurrentCursorUpgrade();CURSOR_UPGRADE_INDEX=5;buyCurrentCursorUpgrade();buyCurrentCursorUpgrade();assert(COOKIE.count==9900000 and CURSOR_FINGER_MULT==5); save();loadCursorUpgrades(nil);continue();assert(CURSOR_FINGER_MULT==5 and CURSOR_UPGRADE_INDEX==5 and COOKIE.count==9900000)""")
+test('formatting',"""assert(formatRateCompact(0.1)=='0.1');assert(formatRateCompact(999999)=='1.0M');assert(formatNumberCompact(1e36)~=formatNumberCompact(1e39))""")
+test('hidden Y guard',"""CURSOR.upgrade=1;CURSOR.avupgrade=1;CURSOR_SUBITEM_INDEX=0;step(); step('DRIGHT'); step();step('Y');step();assert(CURSOR.upgrade==1)""")
+test('menu cycles',"""local n=images();for i=1,6 do back();start() end assert(images()==n,images()-n)""")
+test('touch input',"""local b=COOKIE.count;step('',160,120);step();assert(COOKIE.count>b)""")
+test('shoulder hold and release',"""local b=COOKIE.count;local t=getCursorTapAmount();step('L R');step('L R');step();step();assert(math.abs(COOKIE.count-b-2*t)<0.00001 and COOKIE.size==1)""")
+test('shop navigation and purchase',"""STORE.stat=0;status='BUY menu';CURSOR_SUBITEM_INDEX=0;CURSOR_UPGRADE_INDEX=1;loadCursorUpgrades(nil);COOKIE.count=101;local c=CURSOR.count;step('DRIGHT');step();step('A');step();assert(COOKIE.count==1 and CURSOR.count==c and CURSOR_CLICK_MULT==2);step('DLEFT');step();assert(CURSOR_SUBITEM_INDEX==0)""")
+test('full upgrade list and save round-trip',"""CURSOR.count=550;COOKIE.count=1e35;for i=1,#CURSOR_UPGRADES do CURSOR_UPGRADE_INDEX=i;buyCurrentCursorUpgrade();assert(CURSOR_UPGRADES[i].bought) end;local b=getCursorTapAmount();save();loadCursorUpgrades(nil);continue();assert(getCursorTapAmount()==b and CURSOR_UPGRADE_INDEX==15 and COOKIE.count>1e33)""")
+test('1.1 save migration',"""fresh();files[main]='10000#3#12345#30#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#110000000000000#2#';local prior=files[main];reload();assert(COOKIE.count==10000 and CURSOR_CLICK_MULT==4 and CURSOR_UPGRADE_INDEX==2 and files[bak]==prior and files[main]:sub(1,5)=='CC12#');near(CpS,27)""")
+test('irregular frames',"""local b=COOKIE.count;for _,d in ipairs({7,16,25,55,101,796}) do tick(d) end near(COOKIE.count-b,27)""")
+test('save rotation at 60 seconds',"""local original=files[main];tick(58800);assert(files[main]==original);tick(220);assert(files[bak]==original and files[main]~=original and not files[tmp])""")
+test('bulk purchasing and cache',"""fresh();COOKIE.count=1e12;press('START'); assert(Run.bulk==10);local p=0;for i=0,9 do p=p+15*1.15^i end;near(CURSOR.price,p);press('A');assert(CURSOR.count==10);near(CpS,1); press('START');assert(Run.bulk==100);press('DDOWN');press('A');assert(GRANDMA.count==100 and GRANDMA.currency==0);near(CpS,101);press('START');assert(Run.bulk==1);press('Y');near(CpS,201)""")
+test('partial purchase denied',"""press('START');COOKIE.count=GRANDMA.price-1;local balance=COOKIE.count;press('A');assert(GRANDMA.count==100 and COOKIE.count==balance)""")
+test('sell is single only',"""press('SELECT');press('A');assert(GRANDMA.count==99 and CpS==199);press('SELECT')""")
+test('live stats block trades',"""press('B');local b=COOKIE.count;press('A');press('DDOWN');assert(STORE.stat==1 and Run.stats and COOKIE.count==b);tick(1000);near(COOKIE.count-b,199);press('B');assert(not Run.stats)""")
+test('gold spawn and touch',"""fresh();COOKIE.count=1000;press('DDOWN');press('A');near(CpS,1);tick(55000);assert(Run.goldLife>0);step('',Run.gx,Run.gy);step();assert(Run.gold==1 and Run.boost==30 and CpS==3 and Run.taps==0);local b=COOKIE.count;press('X');near(COOKIE.count-b,5);assert(Run.taps==1)""")
+test('bonus split across long frame',"""local b=COOKIE.count;tick(31250);near(COOKIE.count-b,91.25);assert(CpS==1 and getCursorTapAmount()==1)""")
+test('expired golden cookie',"""Run.nextGold=1;tick(1100);assert(Run.goldLife>0);tick(14001);step('',Run.gx,Run.gy);step();assert(Run.gold==1 and Run.boost==0)""")
+test('offline credit and persisted stats',"""Run.boost=25;back();hour=13;local b=COOKIE.count;start();near(COOKIE.count-b,900);assert(Run.gold==1 and Run.taps==1 and Run.boost==0 and Run.away==900 and Run.played>100);reload();near(COOKIE.count-b,900)""")
+test('offline cap and backwards clock',"""back();day=20;start();near(Run.credited,7200);local saved=COOKIE.count;day=19;reload();assert(Run.credited==0);back();day=20;start();near(COOKIE.count,saved)""")
+test('year rollover',"""day=31;month=12;hour=23;minute=59;second=50;back();year=2027;month=1;day=1;hour=0;minute=0;second=10;start();near(Run.credited,5)""")
+test('corrupt primary recovers backup',"""COOKIE.count=7777;assert(save());COOKIE.count=9999;assert(save());files[main]=files[main]:gsub('9999','8989');reload();near(COOKIE.count,7777);assert(not Run.saveFailed and files[main])""")
+test('short write protected',"""local prev=files[main];badWrite=true;assert(not save());badWrite=false;assert(files[main]==prev and Run.saveFailed);assert(save())""")
+test('interrupted file rotation',"""COOKIE.count=123456;noMove=tmp;assert(not save());assert(files[bak] and files[tmp]);noMove=nil;reload();near(COOKIE.count,123456);assert(files[main] and not files[tmp])""")
+test('preserve unreadable files',"""files={[main]='damaged',[bak]='also damaged'};reload();assert(Run.readOnly and not save());tick(61000);assert(files[main]=='damaged' and files[bak]=='also damaged')""")
+test('reset clears all slots',"""back();step('',122,125);step();assert(state=='OPTIONS');step('',120,92);step();assert(not next(files));step('',140,135);step();assert(state=='MENU');start();assert(COOKIE.count==0 and Run.taps==0 and not Run.readOnly)""")
+test('round trip all eight producers',"""
+COOKIE.count=1e23
+press('START')
+for i,c in ipairs(Run.buildings) do
+  if i>1 then press('DDOWN') end
+  press('A')
+  assert(c.count==10)
+end
+local expected=10*(0.1+1+8+47+260+1400+7800+44000)
+near(CpS,expected)
+back()
+start()
+for i,c in ipairs(Run.buildings) do
+  assert(c.count==10)
+  if i>1 then assert(c.currency==i-2) end
+end
+near(CpS,expected)
+""")
+test('CPS on cursor and building upgrades',"""
+local base=CpS
+press('DRIGHT');press('A')
+near(CpS,base+1)
+press('DLEFT');press('Y')
+near(CpS,base+3)
+press('DDOWN');press('Y')
+near(CpS,base+13)
+""")
+test('zero buildings still benefit from gold',"""
+fresh()
+tick(56000)
+step('',Run.gx,Run.gy);step()
+press('X')
+assert(COOKIE.count==5 and Run.taps==1 and Run.gold==1)
+tick(30000)
+press('R')
+assert(COOKIE.count==6)
+""")
+test('upgrade bits unaffected by migration',"""
+COOKIE.count=1e15; press('A'); press('DRIGHT'); press('A')
+assert(CURSOR_UPGRADES[1].bought)
+back();start()
+assert(CURSOR_UPGRADES[1].bought and CURSOR_CLICK_MULT==2)
+""")
+test('repeated transactions and menu saves',"""
+for i=1,15 do
+  press('X');press('B');press('B')
+  local b=COOKIE.count
+  back();start()
+  near(COOKIE.count,b)
+end
+""")
+test('shared fallback cleanup',"""freefunction()""")
+if fail:sys.exit(1)
