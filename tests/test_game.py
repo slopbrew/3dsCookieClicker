@@ -95,7 +95,7 @@ for i=1,105 do
     assert(not drawn.titlecreckeryop and not drawn.SLOPBREW)
   end
 end
-assert(state=='MENU' and version=='1.4')
+assert(state=='MENU' and version=='1.5')
 """)
 lua.execute("start()")
 test('billion threshold','COOKIE.count=999999999; step("X"); step(); assert(COOKIE.count==1e9 and state=="GAME"); step("L"); step(); assert(COOKIE.count>1e9)')
@@ -111,7 +111,7 @@ test('touch input',"""local b=COOKIE.count;step('',160,120);step();assert(COOKIE
 test('shoulder hold and release',"""local b=COOKIE.count;local t=getCursorTapAmount();step('L R');step('L R');step();step();assert(math.abs(COOKIE.count-b-2*t)<0.00001 and COOKIE.size==1)""")
 test('shop navigation and purchase',"""STORE.stat=0;status='BUY menu';CURSOR_SUBITEM_INDEX=0;CURSOR_UPGRADE_INDEX=1;loadCursorUpgrades(nil);COOKIE.count=101;local c=CURSOR.count;step('DRIGHT');step();step('A');step();assert(COOKIE.count==1 and CURSOR.count==c and CURSOR_CLICK_MULT==2);step('DLEFT');step();assert(CURSOR_SUBITEM_INDEX==0)""")
 test('full upgrade list and save round-trip',"""CURSOR.count=550;COOKIE.count=1e35;for i=1,#CURSOR_UPGRADES do CURSOR_UPGRADE_INDEX=i;buyCurrentCursorUpgrade();assert(CURSOR_UPGRADES[i].bought) end;local b=getCursorTapAmount();save();loadCursorUpgrades(nil);continue();assert(getCursorTapAmount()==b and CURSOR_UPGRADE_INDEX==15 and COOKIE.count>1e33)""")
-test('1.1 save migration',"""fresh();files[main]='10000#3#12345#30#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#110000000000000#2#';local prior=files[main];reload();assert(COOKIE.count==10000 and CURSOR_CLICK_MULT==4 and CURSOR_UPGRADE_INDEX==2 and files[bak]==prior and files[main]:sub(1,5)=='CC14#');near(Run.raw,27);near(CpS,27*1.04)""")
+test('1.1 save migration',"""fresh();files[main]='10000#3#12345#30#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#110000000000000#2#';local prior=files[main];reload();assert(COOKIE.count==10000 and CURSOR_CLICK_MULT==4 and CURSOR_UPGRADE_INDEX==2 and files[bak]==prior and files[main]:sub(1,5)=='CC15#');near(Run.raw,27);near(CpS,27*1.04)""")
 test('irregular frames',"""local b=COOKIE.count;for _,d in ipairs({7,16,25,55,101,796}) do tick(d) end near(COOKIE.count-b,27*1.04)""")
 test('save rotation at 60 seconds',"""local original=files[main];tick(58800);assert(files[main]==original);tick(220);assert(files[bak]==original and files[main]~=original and not files[tmp])""")
 test('bulk purchasing and cache',"""fresh();COOKIE.count=1e12;press('START'); assert(Run.bulk==10);local p=0;for i=0,9 do p=p+15*1.15^i end;near(CURSOR.price,p);press('A');assert(CURSOR.count==10);near(CpS,1.02); press('START');assert(Run.bulk==100);press('DDOWN');press('A');assert(GRANDMA.count==100 and GRANDMA.currency==0);near(CpS,101*1.04);press('START');assert(Run.bulk==1);press('Y');near(CpS,201*1.04)""")
@@ -191,7 +191,7 @@ function seal(body)
 end
 local legacy=seal('CC12#4000#3#12345#30#0#0#0#-1#-1#1#0#-1#0#-1#0#-1#0#-1#2#1#1#1#1#1#1#1#1#0#0#0#0#0#0#0#110000000000000#2#0#105#3#300#900')
 files[main]=legacy;reload()
-assert(files[bak]==legacy and files[main]:sub(1,5)=='CC14#')
+assert(files[bak]==legacy and files[main]:sub(1,5)=='CC15#')
 assert(Run.taps==105 and Run.gold==3 and Run.played==300 and Run.away==900)
 assert(Run.awardCount==4 and CURSOR_UPGRADE_INDEX==2 and CURSOR_CLICK_MULT==4)
 near(CpS,27*1.08)
@@ -256,7 +256,7 @@ step();assert(Run.awardCount==24);near(Run.milk,1.48)
 near(CpS,Run.raw*1.48)
 back();start();assert(Run.awardCount==24);near(CpS,Run.raw*1.48)
 """)
-test('reject invalid CC14 progress even with a valid checksum',"""
+test('reject invalid CC15 progress even with a valid checksum',"""
 local body=files[main]:match('^(.*)#%d+$')
 local valid=files[main]
 for _,pair in ipairs({{65,'3'},{66,'x'},{66,'011'},{67,'-1'},{68,'1'},{69,'100000'},
@@ -264,7 +264,7 @@ for _,pair in ipairs({{65,'3'},{66,'x'},{66,'011'},{67,'-1'},{68,'1'},{69,'10000
   local fields={}
   for value in body:sub(6):gmatch('[^#]+') do table.insert(fields,value) end
   fields[pair[1]]=pair[2]
-  files={[main]=seal('CC14#'..table.concat(fields,'#')),[bak]=valid}
+  files={[main]=seal('CC15#'..table.concat(fields,'#')),[bak]=valid}
   reload();assert(Run.awardCount==24 and files[main]==valid and not Run.readOnly)
 end
 """)
@@ -496,6 +496,194 @@ assert(Run.prestige==0 and not Run.permanent[1] and Run.growth==-1 and Run.lumps
 assert(Run.ascensions==0 and Run.attached==0 and Run.finds[4]==0)
 """)
 
+
+test('locked rooms, button navigation, touch tabs and back hitboxes',"""
+function touch(x,y) step('',x,y);step() end
+function openRoom(page)
+  local rows={2,7,6,5}
+  STORE.stat=rows[page]
+  touch(160,13)
+  assert(Run.games.page==page and drawn.MiniScenes[68*(page-1)])
+end
+function unlock(rooms)
+  if Run.games.page>0 then press('B') end
+  fresh();COOKIE.count=1e11
+  local rows={2,7,6,5}
+  for _,page in ipairs(rooms) do STORE.stat=rows[page];press('A') end
+end
+fresh()
+press('B');press('SELECT');assert(Run.games.page==1 and Run.stats)
+for i=1,4 do
+  assert(Run.games.page==i and drawn.MiniScenes[68*(i-1)])
+  press('A');press('Y');press('START');press('R')
+end
+assert(Run.taps==0 and Run.owned==0 and COOKIE.count==0)
+press('B');assert(Run.stats);press('B')
+openRoom(2);touch(270,16);assert(Run.games.page==4)
+step('',260,217);step('',260,217);step()
+assert(Run.games.page==0 and state=='GAME' and not Run.stats)
+assert(status=='BUY menu' and Run.bulk==1 and Run.taps==0)
+""")
+test('unlock stays available after selling, including after a reload',"""
+unlock({1,2,3,4})
+press('SELECT')
+for _,row in ipairs({2,7,6,5}) do STORE.stat=row;press('A') end
+assert(Run.owned==0)
+back();start()
+for i=1,4 do openRoom(i);assert(drawn.MiniIcons);press('B') end
+""")
+test('garden cost, seed selection, adjacent yield and no double action',"""
+unlock({1});openRoom(1)
+local g=Run.games
+local base=Run.base
+COOKIE.count=base*3-1;press('A');assert(not g.plots[1])
+COOKIE.count=10000
+step('',34,70);step('',34,70);step('',90,70);step()
+near(COOKIE.count,10000-3*base)
+assert(g.plots[1] and not g.plots[2] and Run.taps==0)
+touch(232,113);touch(90,70)
+assert(g.plots[2].kind==2)
+press('DLEFT');press('A');assert(g.harvests==0)
+tick(60000);local b=COOKIE.count;local lifetime=COOKIE.total
+press('A');near(COOKIE.count-b,12*base*1.1);near(COOKIE.total-lifetime,12*base*1.1)
+assert(g.harvests==1 and not g.plots[1])
+press('DLEFT');assert(g.plot==3);press('DUP');assert(g.plot==9)
+""")
+test('nine plots, all three crops and no wraparound neighbor',"""
+unlock({1});openRoom(1)
+local g=Run.games;local rate=Run.base
+for i=1,9 do
+  g.plot=i;g.seed=(i==3 and 3 or 1);press('A')
+end
+tick(480000)
+for i=1,9 do assert(g.plots[i].left==0) end
+g.plot=4;local b=COOKIE.count
+press('A');near(COOKIE.count-b,12*rate)
+g.plot=3;b=COOKIE.count;press('A');near(COOKIE.count-b,100*rate*1.2)
+""")
+test('grimoire validates targets and spends mana exactly once',"""
+unlock({1,2});openRoom(2)
+local g=Run.games
+touch(80,87);touch(145,190);assert(g.mana==100 and g.casts==0)
+touch(25,15);touch(30,65);touch(123,19)
+press('DDOWN');press('A');assert(g.plots[1].left==0 and g.mana==75)
+press('A');assert(g.mana==75)
+press('DUP');local b,rate=COOKIE.count,Run.base;press('A');near(COOKIE.count-b,45*rate)
+assert(g.mana==45 and g.casts==2)
+tick(40000);near(g.mana,55)
+press('DDOWN');press('DDOWN');press('A')
+assert(g.page==0 and Run.goldLife==14 and g.mana==0)
+touch(Run.gx,Run.gy);assert(Run.boost==30 and Run.gold==1)
+g.mana=100;openRoom(2);press('DDOWN');press('DDOWN');press('A')
+assert(g.mana==100 and g.page==2)
+""")
+test('sugar spell respects unlock, cap, and mana',"""
+unlock({2});openRoom(2);local g=Run.games
+press('DUP');press('A');assert(g.mana==100 and Run.growth<0)
+COOKIE.total=1e6;step();press('A');near(Run.growth,1.25);near(g.mana,20)
+press('A');near(Run.growth,1.25)
+Run.growth=3;g.mana=100;press('A');assert(g.mana==100)
+""")
+test('pantheon moves, swaps and removes spirits without stacking',"""
+unlock({3});openRoom(3)
+local g=Run.games;local base=Run.base
+press('A');near(Run.base,base*1.1)
+touch(140,68);touch(92,132);touch(140,190)
+near(getCursorTapAmount(),1.3)
+press('DUP');press('A')
+assert(g.seats[1]==2 and g.seats[2]==1)
+near(getCursorTapAmount(),1.5);near(Run.base,base*1.06)
+press('A');near(Run.base,base)
+press('DRIGHT');press('DDOWN');press('A')
+assert(g.seats[1]==0 and g.seats[3]==2)
+near(getCursorTapAmount(),1.15)
+""")
+test('offline growth, mana and away spirit apply once with clock rollback',"""
+unlock({1,2,3});year=2027;month=5;day=11;hour=2;minute=0;second=0
+openRoom(1);press('Y');press('Y');press('A')
+press('R');press('A');press('R')
+local g=Run.games
+g.item=3;press('A');press('DRIGHT');press('DDOWN');press('A')
+press('DRIGHT');press('DDOWN');press('A')
+assert(g.seats[3]==5 and g.mana==70)
+press('B');local rate=Run.base;back();minute=1;start()
+near(Run.credited,60*rate*0.31);near(Run.games.mana,89.5)
+near(Run.games.plots[1].left,390)
+reload();near(Run.games.plots[1].left,390);near(Run.games.mana,89.5)
+minute=0;reload();near(Run.games.plots[1].left,390)
+minute=1;reload();near(Run.games.plots[1].left,390)
+""")
+test('market prices lock while invested, fees, profit and lots',"""
+unlock({4});openRoom(4);local g=Run.games
+local unit=Run.base;local stock=g.market[1];local b=COOKIE.count
+press('Y');near(COOKIE.count,b)
+touch(80,161);assert(g.lot==10);touch(44,190)
+assert(stock.held==10 and g.unit==unit);near(b-COOKIE.count,105*unit)
+press('B');press('A');assert(Run.base>unit)
+openRoom(4);local lifetime=COOKIE.total;b=COOKIE.count
+touch(235,192);near(COOKIE.count-b,100*unit);near(COOKIE.total,lifetime)
+assert(g.unit==0 and stock.held==0)
+press('START');press('A');press('A');assert(stock.held==100)
+local basis=g.unit;stock.prices={10,14}
+press('START');press('Y')
+near(COOKIE.total-lifetime,3.5*basis);near(stock.paid,99*10.5*basis)
+assert(stock.held==99)
+COOKIE.count=0;press('A');assert(stock.held==99 and COOKIE.count==0)
+""")
+test('market clock and graph survive reload without replaying trades',"""
+unlock({4});openRoom(4);local g=Run.games
+touch(52,103);press('A');assert(g.market[2].held==1)
+tick(29999);assert(#g.market[2].prices==1)
+tick(2);assert(#g.market[2].prices==2)
+tick(480000);assert(#g.market[3].prices==12)
+local prices=table.concat(g.market[2].prices,',');local seed=g.random
+local due=g.untilTick;press('B');back();hour=hour+1;start()
+assert(Run.games.market[2].held==1 and Run.games.random==seed)
+assert(table.concat(Run.games.market[2].prices,',')==prices)
+near(Run.games.untilTick,due)
+""")
+test('hidden pickups pause, active production continues, no stray taps',"""
+unlock({1});Run.goldLife=7;Run.gx=39;Run.gy=120;Run.season=1;Run.eventLife=7
+openRoom(1);local b=COOKIE.count
+tick(5000);assert(Run.goldLife==7 and Run.eventLife==7 and COOKIE.count>b)
+touch(39,120);press('X');assert(Run.gold==0 and Run.taps==0)
+press('B');touch(39,120);assert(Run.gold==1)
+""")
+test('migration from CC14 checksums and saved facilities',"""
+unlock({1,2,3,4});assert(save())
+local fields={}
+for token in files[main]:sub(6):gmatch('[^#]+') do table.insert(fields,token) end
+local old=seal('CC14#'..table.concat(fields,'#',1,80))
+local rate=Run.base
+files={[main]=old};reload()
+assert(files[bak]==old and files[main]:sub(1,5)=='CC15#')
+near(Run.base,rate);assert(Run.games.mana==100 and Run.games.unit==0)
+openRoom(4);assert(drawn.MiniIcons)
+""")
+test('malformed game data rejected before loading a valid backup',"""
+unlock({1,2,3,4});openRoom(1);press('A');press('R');press('A');press('R');press('A')
+press('R');press('A');assert(save())
+local valid=files[main]
+for _,pair in ipairs({{81,'101'},{83,'1'},{84,'6'},{85,'0'},{86,'65521'},{87,'0'},
+  {90,'4'},{91,'61'},{92,'0'},{117,'101'},{118,'0'},{119,'99'},{121,'12'}}) do
+  local fields={}
+  for v in valid:sub(6):match('^(.*)#%d+$'):gmatch('[^#]+') do table.insert(fields,v) end
+  fields[pair[1]]=pair[2]
+  files={[main]=seal('CC15#'..table.concat(fields,'#')),[bak]=valid}
+  reload();assert(files[main]==valid and not Run.readOnly,pair[1])
+end
+""")
+test('ascension resets games but retains legacy and achievements',"""
+unlock({1,2,3,4});COOKIE.total=1e12;Run.lumps=4
+openRoom(1);press('A');press('R');press('A');press('R');press('A');press('R');press('A')
+local earned=Run.awardCount
+press('B');legacyPage(1);press('A');press('START')
+local g=Run.games
+assert(Run.prestige==1 and Run.lumps==4 and Run.awardCount==earned)
+assert(not next(g.plots) and g.mana==100 and g.casts==0)
+assert(g.seats[1]==0 and g.market[1].held==0 and g.unit==0)
+assert(Run.owned==0 and Run.tiers==0)
+""")
 
 test('shared fallback cleanup',"""local n=images();freefunction();assert(images()<n);local m=images();freefunction();assert(images()==m)""")
 if fail:sys.exit(1)

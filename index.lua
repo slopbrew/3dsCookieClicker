@@ -181,7 +181,7 @@ backx=0
 backy=0
 rota=255
 rotanum = 0
-version="1.4"
+version="1.5"
 Sound.init()
 function loadmusic()
 	bgm = Sound.openOgg(System.currentDirectory().."data/bgm.ogg", false)
@@ -195,7 +195,7 @@ local goldenCookie
 local shop={}
 local shopTextures={"backgroundtop","storehead","ButtonsSheet","ObjectsSheet","BackgroundSprites",
 	"frameus","frameupgrade","frameupgrade2","icons","sellborder","pressed","allsoldbanner",
-	"ExtraBuildings","ExtraScenes","Endgame"}
+	"ExtraBuildings","ExtraScenes","Endgame","MiniIcons","MiniScenes"}
 function loadall()
 	Cookie = Graphics.loadImage(System.currentDirectory().."data/cookie.png")
 	goldenCookie = Graphics.loadImage(System.currentDirectory().."data/goldenCookie.png")
@@ -250,12 +250,13 @@ function getNonCursorOwned()
 	for i=2,#Run.buildings do count=count+Run.buildings[i].count end
 	return count
 end
+local Mini={}
 function getCursorTapAmount()
 	local amount = 1 * CURSOR.upgrade * CURSOR_CLICK_MULT
 	if CURSOR_FINGER_MULT > 0 then
 		amount = amount + 0.1 * getNonCursorOwned() * CURSOR_FINGER_MULT
 	end
-	return amount * (Run.permanent[1] and 2 or 1) * (Run.boost>0 and 5 or 1)
+	return amount * (1+Mini.bonus(2)) * (Run.permanent[1] and 2 or 1) * (Run.boost>0 and 5 or 1)
 end
 function getCursorPerCursorCps()
 	local amount = 0.1 * CURSOR.upgrade * CURSOR_CLICK_MULT
@@ -518,6 +519,157 @@ local function checkSeason()
 	end
 end
 
+-- Minigames share one state per bakery. A facility slot survives selling
+-- the last unit, so a player can always retrieve a crop or sell a holding.
+local rooms={"Garden","Grimoire","Pantheon","Stock market"}
+local buildings={3,8,7,6}
+local crops={
+	-- name, seconds to grow, seed cost in seconds of production, harvest
+	{"Goldroot",60,3,12},{"Moonmint",180,8,36},{"Starberry",480,18,100}
+}
+local spells={
+	{"Bakers windfall",30,"Earn 45 seconds of base CPS"},
+	{"Green pulse",25,"Grow all plants by 60 seconds"},
+	{"Sun call",55,"Summon a golden cookie"},
+	{"Sugar rain",80,"Grow one quarter of a lump"}
+}
+local spirits={
+	{"Ember","CPS",10},{"Echo","Tap power",50},{"Dew","Growth speed",50},
+	{"Rune","Mana speed",50},{"Luna","Away bonus",20}
+}
+local strength={1,0.6,0.3}
+local goods={{"Flour",10},{"Cocoa",20},{"Vanilla",30}}
+local historySize=12
+local function newGames(seed)
+	local g={page=0,item=1,slot=1,seed=1,plot=1,lot=1,plots={},mana=100,
+		seats={0,0,0},market={},unit=0,untilTick=30,harvests=0,casts=0,random=seed or math.random(1,65520),messageTime=0}
+	for i,item in ipairs(goods) do
+		g.market[i]={held=0,paid=0,prices={item[2]}}
+	end
+	return g
+end
+
+function Mini.unlocked(page)
+	return Run.buildings[buildings[page]].currency>=0
+end
+
+function Mini.bonus(id)
+	for slot,spirit in ipairs(Run.games.seats) do
+		if spirit==id then return strength[slot]*spirits[id][3]/100 end
+	end
+	return 0
+end
+
+function Mini.grow(seconds)
+	local g=Run.games
+	local progress=seconds*(1+Mini.bonus(3))
+	for i=1,9 do
+		local p=g.plots[i]
+		if p then p.left=math.max(0,p.left-progress) end
+	end
+	if Mini.unlocked(2) then
+		g.mana=math.min(100,g.mana+seconds*(1+Mini.bonus(4))/4)
+	end
+end
+
+local function price(stock)
+	return stock.prices[#stock.prices]
+end
+
+local function marketTick(g)
+	for i,stock in ipairs(g.market) do
+		-- A separate deterministic stream keeps reloading from rerolling quotes.
+		g.random=(g.random*25173+13849)%65521
+		local mid=goods[i][2]
+		local last=price(stock)
+		local noise=(g.random%13-6)*mid/30
+		local nextPrice=math.floor(last+(mid-last)*0.16+noise+0.5)
+		table.insert(stock.prices,math.max(math.floor(mid/2),math.min(mid*2,nextPrice)))
+		if #stock.prices>historySize then table.remove(stock.prices,1) end
+	end
+end
+
+function Mini.advance(dt)
+	local g=Run.games
+	Mini.grow(dt)
+	g.messageTime=math.max(0,g.messageTime-dt)
+	if Mini.unlocked(4) then
+		g.untilTick=g.untilTick-dt
+		-- Cap catch-up on exceptionally long suspended frames.
+		if g.untilTick < -3600 then g.untilTick=g.untilTick%30-3600 end
+		while g.untilTick<=0 do
+			marketTick(g)
+			g.untilTick=g.untilTick+30
+		end
+	end
+end
+
+-- Fields 81..89 hold mana, seats, the market clock and price scale, and
+-- session counters. Nine plots and three portfolios follow in fixed order.
+function Mini.encode(fields,ascending)
+	local g=ascending and newGames() or Run.games
+	fields[81]=g.mana
+	for i=1,3 do fields[81+i]=g.seats[i] end
+	fields[85],fields[86],fields[87]=g.untilTick,g.random,g.unit
+	fields[88],fields[89]=g.harvests,g.casts
+	for i=1,9 do
+		local p=g.plots[i]
+		local n=90+(i-1)*3
+		fields[n],fields[n+1],fields[n+2]=p and p.kind or 0,p and p.left or 0,p and p.rate or 0
+	end
+	for i,stock in ipairs(g.market) do
+		local n=117+(i-1)*(historySize+2)
+		fields[n],fields[n+1]=stock.held,stock.paid
+		for j=1,historySize do fields[n+1+j]=stock.prices[j] or 0 end
+	end
+end
+
+local function whole(v,upper)
+	return v>=0 and v<=upper and v%1==0
+end
+function Mini.decode(f)
+	local g=newGames(f[86])
+	g.mana,g.untilTick,g.random,g.unit=f[81],f[85],f[86],f[87]
+	g.harvests,g.casts=f[88],f[89]
+	if g.mana<0 or g.mana>100 or g.untilTick<=0 or g.untilTick>30 or
+		not whole(g.random,65520) or g.unit<0 or not whole(g.harvests,1e15) or not whole(g.casts,1e15) then return nil end
+	local seen={}
+	for i=1,3 do
+		local id=f[81+i]
+		if not whole(id,#spirits) or (id>0 and (seen[id] or f[16]<0)) then return nil end
+		g.seats[i],seen[id]=id,true
+	end
+	for i=1,9 do
+		local n=90+(i-1)*3
+		local kind,left,rate=f[n],f[n+1],f[n+2]
+		if kind==0 then
+			if left~=0 or rate~=0 then return nil end
+		elseif not crops[kind] or f[8]<0 or left<0 or left>crops[kind][2] or rate<1 then return nil
+		else g.plots[i]={kind=kind,left=left,rate=rate} end
+	end
+	local total=0
+	for i,item in ipairs(goods) do
+		local n=117+(i-1)*(historySize+2)
+		local held,paid=f[n],f[n+1]
+		if not whole(held,100) or paid<0 or (held==0)~=(paid==0) then return nil end
+		local basis=1.05*g.unit*held*item[2]
+		if paid<basis*(0.5-1e-8) or paid>basis*(2+1e-8) then return nil end
+		local stock={held=held,paid=paid,prices={}}
+		total=total+held
+		for j=1,historySize do
+			local p=f[n+1+j]
+			if p~=0 then
+				if #stock.prices~=j-1 or not whole(p,item[2]*2) or p<item[2]/2 then return nil end
+				stock.prices[j]=p
+			end
+		end
+		if #stock.prices==0 then return nil end
+		g.market[i]=stock
+	end
+	if (total==0 and g.unit~=0) or (total>0 and (g.unit<1 or f[14]<0)) then return nil end
+	return g
+end
+
 local function initLegacy()
 	Run.legacy,Run.choice,Run.confirm=0,1,false
 	Run.prestige,Run.ascensions,Run.permanent=0,0,{}
@@ -545,6 +697,7 @@ local function beginSession()
 		away=0,credited=0,stamp=0,bulk=1,stats=false,autosave=0,boost=0,
 		nextGold=math.random(35,55),goldLife=0,noticeTime=0}
 	initLegacy()
+	Run.games=newGames()
 	for i,def in ipairs(catalog) do
 		Run.buildings[i]={name=def[1],sugar=0,count=0,currency=-1,upgrade=1,avupgrade=0}
 	end
@@ -580,7 +733,7 @@ local function checkGoals()
 	end
 	if previous~=Run.awardCount or not Run.base then
 		Run.milk=1+Run.awardCount*0.02
-		Run.multiplier=Run.milk*productionBonus()
+		Run.multiplier=Run.milk*productionBonus()*(1+Mini.bonus(1))
 		Run.base=sanitizeNumber(Run.raw*Run.multiplier)
 		updateRate()
 	end
@@ -677,6 +830,236 @@ local function notifyPlayer(text,seconds)
 	Run.noticeTime=seconds
 end
 
+local function message(text)
+	local g=Run.games
+	g.message,g.messageTime=text,2.6
+end
+
+local function plantRate()
+	return math.max(1,Run.base)
+end
+
+local function adjacent(g,i)
+	local count=0
+	for _,d in ipairs({-3,-1,1,3}) do
+		local other=g.plots[i+d]
+		if other and other.kind~=g.plots[i].kind and
+			(math.abs(d)==3 or math.floor((i-1)/3)==math.floor((i+d-1)/3)) then count=count+1 end
+	end
+	return count
+end
+
+local function yieldFor(g,i)
+	local p=g.plots[i]
+	return (1+adjacent(g,i)*0.1)*p.rate*crops[p.kind][4]
+end
+
+local function tendPlot(g)
+	local p=g.plots[g.plot]
+	if not p then
+		local crop=crops[g.seed]
+		local cost=crop[3]*plantRate()
+		if COOKIE.count<cost then message("Need "..formatNumberCompact(math.ceil(cost))) return end
+		COOKIE.count=COOKIE.count-cost
+		g.plots[g.plot]={kind=g.seed,left=crop[2],rate=plantRate()}
+		message("Planted "..crop[1])
+	elseif p.left>0 then
+		message("Growing  "..math.ceil(p.left/(1+Mini.bonus(3))).."s")
+	else
+		local amount=yieldFor(g,g.plot)
+		g.plots[g.plot]=nil
+		g.harvests=g.harvests+1
+		earn(amount)
+		message("Harvest  "..formatNumberCompact(amount))
+	end
+end
+
+local function changeRoom(n)
+	local g=Run.games
+	g.page,g.item,g.messageTime=n,1,0
+	Run.pickupTouch=TOUCHx~=0 or TOUCHy~=0
+	Run.wasTouched=Run.pickupTouch
+	TOUCHYstatus="NOT PRESSED"
+	Buttons.dntch.MENU1="NO"
+	COOKIE.size=1
+end
+
+local function spellBlock(g,i)
+	if g.mana<spells[i][2] then return "Need more mana" end
+	if i==1 and Run.base<=0 then return "Need active production" end
+	if i==2 then
+		for k=1,9 do
+			if g.plots[k] and g.plots[k].left>0 then return end
+		end
+		return "No growing plants"
+	elseif i==3 and (Run.boost>0 or Run.goldLife>0) then return "Gold already active"
+	elseif i==4 and Run.growth<0 then return "Bake 1 million first"
+	elseif i==4 and Run.growth>=3 then return "Harvest sugar first" end
+end
+
+local function cast(g)
+	local i=g.item
+	local blocked=spellBlock(g,i)
+	if blocked then message(blocked) return end
+	g.mana=g.mana-spells[i][2]
+	g.casts=g.casts+1
+	if i==1 then
+		local amount=Run.base*45
+		earn(amount)
+		message("Baked  "..formatNumberCompact(amount))
+	elseif i==2 then
+		for k=1,9 do
+			local p=g.plots[k]
+			if p then p.left=math.max(0,p.left-60) end
+		end
+		message("Garden advanced 60s")
+	elseif i==3 then
+		Run.goldLife,Run.gx,Run.gy=14,281,120
+		Run.nextGold=math.random(90,180)
+		Run.stats=false
+		changeRoom(0)
+	else
+		Run.growth=math.min(3,Run.growth+0.25)
+		message("Sugar advanced")
+	end
+end
+
+local function seatSpirit(g)
+	local old=g.seats[g.slot]
+	if old==g.item then
+		g.seats[g.slot]=0
+		message("Spirit removed")
+	else
+		for i,id in ipairs(g.seats) do
+			if id==g.item then g.seats[i]=old end
+		end
+		g.seats[g.slot]=g.item
+		message(spirits[g.item][1].." seated")
+	end
+	refreshProduction()
+end
+
+-- Lock the value of a quote point until the entire portfolio is sold.
+-- Changes to CPS must not reprice shares already held.
+local function unitValue(g)
+	return g.unit>0 and g.unit or plantRate()
+end
+local function quote(g,i)
+	return 1.0*price(g.market[i])*unitValue(g)
+end
+local function order(g,sell)
+	local stock=g.market[g.item]
+	local n=g.lot
+	local total=quote(g,g.item)*n
+	if sell then
+		if stock.held<n then message("Not enough shares") return end
+		local cost=stock.paid*(n/stock.held)
+		stock.held=stock.held-n
+		stock.paid=stock.held==0 and 0 or stock.paid-cost
+		COOKIE.count=sanitizeNumber(COOKIE.count+total)
+		COOKIE.total=sanitizeNumber(COOKIE.total+math.max(0,total-cost))
+		if g.market[1].held+g.market[2].held+g.market[3].held==0 then g.unit=0 end
+		local diff=total-cost
+		message((diff<0 and "Loss  " or "Profit  ")..formatNumberCompact(math.abs(diff)))
+	else
+		if stock.held+n>100 then message("Max 100 per stock") return end
+		local cost=total*1.05
+		if COOKIE.count<cost then message("Need "..formatNumberCompact(math.ceil(cost))) return end
+		g.unit=unitValue(g)
+		COOKIE.count=COOKIE.count-cost
+		stock.held,stock.paid=stock.held+n,stock.paid+cost
+		message("Bought "..n.." "..goods[g.item][1])
+	end
+end
+
+local function inside(x,y,w,h)
+	return TOUCHx>=x and TOUCHx<x+w and TOUCHy>=y and TOUCHy<y+h
+end
+
+local function cycle(n,delta,count)
+	return (n-1+delta)%count+1
+end
+
+local function roomInput(g)
+	local touched=TOUCHx~=0 or TOUCHy~=0
+	local tap=touched and not Run.wasTouched
+	Run.wasTouched=touched
+	if pressedOnce(KEY_B) or (tap and inside(244,212,76,28)) then changeRoom(0) return end
+	if tap and TOUCHy<38 then changeRoom(math.min(4,math.floor(TOUCHx/80)+1)) return end
+	if pressedOnce(KEY_L) then changeRoom(cycle(g.page,-1,4)) return end
+	if pressedOnce(KEY_R) then changeRoom(cycle(g.page,1,4)) return end
+	if not Mini.unlocked(g.page) or Run.readOnly then return end
+	local dx=(pressedOnce(KEY_DRIGHT) and 1 or 0)-(pressedOnce(KEY_DLEFT) and 1 or 0)
+	local dy=(pressedOnce(KEY_DDOWN) and 1 or 0)-(pressedOnce(KEY_DUP) and 1 or 0)
+	local a,y=pressedOnce(KEY_A),pressedOnce(KEY_Y)
+	if g.page==1 then
+		local col=(g.plot-1)%3
+		local row=math.floor((g.plot-1)/3)
+		g.plot=1+(row+dy)%3*3+(col+dx)%3
+		if y then g.seed=cycle(g.seed,1,3) end
+		if tap then
+			for i=1,3 do
+				if inside(184,44+(i-1)*56,128,52) then g.seed=i return end
+			end
+			for i=1,9 do
+				if inside(8+((i-1)%3)*56,44+math.floor((i-1)/3)*56,52,52) then
+					g.plot=i
+					tendPlot(g)
+					return
+				end
+			end
+		elseif a then tendPlot(g) end
+	elseif g.page==2 then
+		g.item=cycle(g.item,dy,#spells)
+		if tap then
+			for i=1,4 do
+				if inside(8,43+(i-1)*33,304,31) then g.item=i return end
+			end
+		end
+		if a or (tap and inside(8,177,304,31)) then cast(g) end
+	elseif g.page==3 then
+		g.slot=cycle(g.slot,dx,3)
+		g.item=cycle(g.item,dy,#spirits)
+		if tap then
+			for i=1,3 do
+				if inside(8+(i-1)*102,44,100,48) then g.slot=i return end
+			end
+			for i=1,5 do
+				if inside(8+(i-1)*61,100,59,68) then g.item=i return end
+			end
+		end
+		if a or (tap and inside(8,177,304,31)) then seatSpirit(g) end
+	else
+		g.item=cycle(g.item,dy,3)
+		if tap then
+			for i=1,3 do
+				if inside(8,43+(i-1)*34,304,32) then g.item=i return end
+			end
+		end
+		if pressedOnce(KEY_START) or (tap and inside(8,147,304,28)) then
+			g.lot=g.lot==1 and 10 or (g.lot==10 and 100 or 1)
+		elseif a or (tap and inside(8,178,149,30)) then order(g,false)
+		elseif y or (tap and inside(163,178,149,30)) then order(g,true) end
+	end
+end
+
+function Mini.input()
+	local g=Run.games
+	Run.roomFrame=g.page>0
+	if Run.roomFrame then roomInput(g) return true end
+	if Run.legacy>0 then return false end
+	if (Run.stats and pressedOnce(KEY_SELECT)) or (not Run.wasTouched and inside(113,1,94,26)) then
+		local page=1
+		for i,building in ipairs(buildings) do
+			if STORE.stat+1==building then page=i end
+		end
+		changeRoom(page)
+		Run.roomFrame=true
+		return true
+	end
+	return false
+end
+
 -- Settle elapsed time at each spawn and boost boundary. Wrinklers sleep offline.
 local function produce(dt)
 	local remaining=dt
@@ -707,12 +1090,13 @@ end
 
 local function advanceExtras(dt)
 	growSugar(dt)
+	Mini.advance(dt)
 	Run.calendar=Run.calendar+dt
 	if Run.calendar>=30 then
 		Run.calendar=0
 		checkSeason()
 	end
-	if Run.season>0 then
+	if Run.season>0 and Run.games.page==0 then
 		if Run.eventLife>0 then
 			Run.eventLife=math.max(0,Run.eventLife-dt)
 		else
@@ -786,6 +1170,7 @@ local function advance(dt)
 	Run.played=Run.played+dt
 	Run.autosave=Run.autosave+dt
 	Run.noticeTime=math.max(0,Run.noticeTime-dt)
+	if Run.games.page>0 then return end
 	if Run.goldLife>0 then
 		Run.goldLife=math.max(0,Run.goldLife-dt)
 	elseif Run.nextGold>0 then
@@ -898,17 +1283,19 @@ local function encode(stamp,ascending)
 	for i=1,#goals do bits[i]=Run.awards[i] and "1" or "0" end
 	fields[66]=table.concat(bits)
 	legacyFields(fields,ascending)
+	Mini.encode(fields,ascending)
 	for i,v in ipairs(fields) do
 		if type(v)=="number" then fields[i]=string.format("%.17g",v) end
 	end
-	local body="CC14#"..table.concat(fields,"#")
+	local body="CC15#"..table.concat(fields,"#")
 	return body.."#"..checksum(body)
 end
 
 local function decode(raw)
 	if not raw then return nil end
 	local prefix=raw:sub(1,5)
-	local legacy=prefix~="CC12#" and prefix~="CC13#" and prefix~="CC14#"
+	local sizes={["CC12#"]=41,["CC13#"]=66,["CC14#"]=80,["CC15#"]=158}
+	local legacy=not sizes[prefix]
 	if not legacy then
 		local body,hash=raw:match("^(.*)#(%d+)$")
 		if not body or hash~=checksum(body) then return nil end
@@ -936,7 +1323,7 @@ local function decode(raw)
 	end
 	if legacy then
 		if #f~=34 and #f~=36 then return nil end
-	elseif #f~=(prefix=="CC14#" and 80 or (prefix=="CC13#" and 66 or 41)) then return nil end
+	elseif #f~=sizes[prefix] then return nil end
 	if f[1]<0 or f[3]<0 then return nil end
 	for _,i in ipairs({2,4,5,6,11,13,15,17}) do
 		if f[i]<0 or f[i]>5000 or f[i]%1~=0 then return nil end
@@ -959,6 +1346,10 @@ local function decode(raw)
 		end
 	end
 	if f[67] and not validLegacy(f) then return nil end
+	if f[81] then
+		f.games=Mini.decode(f)
+		if not f.games then return nil end
+	end
 	return f
 end
 
@@ -1054,6 +1445,7 @@ function continue()
 			end
 		end
 		if f[67] then restoreLegacy(f) end
+		if f.games then Run.games=f.games end
 		loadCursorUpgrades(f[35])
 		CURSOR_UPGRADE_INDEX=f[36] or 1
 		CURSOR_SUBITEM_INDEX=0
@@ -1065,14 +1457,15 @@ function continue()
 	local now=clockSeconds()
 	if f and Run.stamp>0 and now>Run.stamp then
 		if f[67] then growSugar(now-Run.stamp) end
-		Run.credited=Run.base*(Run.permanent[3] and 0.5 or 0.25)*math.min(now-Run.stamp,8*3600)
+		if f.games then Mini.grow(now-Run.stamp) end
+		Run.credited=Run.base*((Run.permanent[3] and 0.5 or 0.25)+Mini.bonus(5))*math.min(now-Run.stamp,8*3600)
 		earn(Run.credited)
 		Run.away=sanitizeNumber(Run.away+Run.credited)
 		checkGoals()
 		if Run.credited>0 then notifyPlayer("AWAY  "..formatRateCompact(Run.credited),8) end
 	end
 	if f and path~=SAVE then notifyPlayer("SAVE RESTORED",6) end
-	if f and (Run.credited>0 or not f[67] or path~=SAVE or (Run.growth>=0 and now>Run.stamp)) then save() end
+	if f and (Run.credited>0 or not f.games or path~=SAVE or (now>Run.stamp and (Run.growth>=0 or Mini.unlocked(1) or Mini.unlocked(2)))) then save() end
 	Timer.reset(timer)
 	Run.lastTick=0
 end
@@ -1158,6 +1551,7 @@ local function updateGame()
 	if Run.autosave>=60 then
 		if save() then notifyPlayer("SAVED",1.4) end
 	end
+	if Mini.input() then return end
 	collectPickup()
 	if Run.legacy>0 then
 		legacyInput()
@@ -1252,6 +1646,225 @@ local function label(x,y,s,color,maxWidth,alignRight,scale)
 	end
 end
 
+local themes={mint,Color.new(200,174,255),amber,Color.new(114,210,255)}
+local dim=Color.new(62,69,96)
+local tabs={"Garden","Magic","Temple","Market"}
+local function tile(id,x,y)
+	local offset=id-1
+	Graphics.drawPartialImage(x-12,y-12,(offset%10)*24,math.floor(offset/10)*24,24,24,shop.MiniIcons)
+end
+
+local function card(x,y,w,h,selected)
+	Graphics.fillRect(x,x+w-1,y,y+h-1,selected and themes[Run.games.page] or panel)
+	if selected then Graphics.fillRect(x+2,x+w-3,y+2,y+h-3,dim) end
+end
+
+local function bar(x,y,w,f,color)
+	Graphics.fillRect(x,x+w-1,y,y+4,dim)
+	if f>0 then Graphics.fillRect(x,x+math.ceil(w*math.min(1,f))-1,y,y+4,color) end
+end
+
+local function detail(y,name,value,color)
+	label(16,y,name,muted,175,false,0.67)
+	label(384,y,value,color or white,192,true,0.72)
+end
+
+local function gardenInfo(g)
+	local p=g.plots[g.plot]
+	local kind=p and p.kind or g.seed
+	local crop=crops[kind]
+	local ready=0
+	for i=1,9 do if g.plots[i] and g.plots[i].left==0 then ready=ready+1 end end
+	tile(kind,27,88)
+	label(47,88,crop[1],mint,168,false,0.86)
+	label(384,88,g.harvests.." PICKED   "..ready.." RIPE",amber,165,true,0.63)
+	detail(116,"PLOT "..g.plot,p and (p.left==0 and "READY" or "GROWING") or "EMPTY")
+	local left=p and p.left or crop[2]
+	local eta=math.ceil(left/(1+Mini.bonus(3)))
+	detail(140,p and "READY IN" or "GROW TIME",string.format("%02dM %02dS",math.floor(eta/60),eta%60))
+	bar(16,155,368,1-left/crop[2],mint)
+	detail(178,p and "HARVEST" or "BASE HARVEST",formatNumberCompact(p and yieldFor(g,g.plot) or plantRate()*crop[4]))
+	label(16,198,"10 PCT EXTRA PER DIFFERENT NEIGHBOR",muted,364,false,0.61)
+end
+
+local function magicInfo(g)
+	local i=g.item
+	local spell=spells[i]
+	tile(i+6,27,91)
+	label(47,91,spell[1],themes[2],308,false,0.81)
+	label(16,121,spell[3],white,367,false,0.74)
+	detail(151,"MANA  "..math.floor(g.mana).." OF 100","COST  "..spell[2])
+	bar(16,166,368,g.mana/100,themes[2])
+	local reason=spellBlock(g,i)
+	if g.mana<spell[2] then
+		reason="READY IN "..math.ceil((spell[2]-g.mana)*4/(1+Mini.bonus(4))).."S"
+	end
+	label(16,192,reason or "READY TO CAST",reason and amber or mint,246,false,0.69)
+	label(384,192,g.casts.." CAST",muted,112,true,0.64)
+end
+
+local function templeInfo(g)
+	local item=spirits[g.item]
+	tile(10+g.item,27,89)
+	label(47,89,item[1],amber,165,false,0.86)
+	label(384,89,item[2].."  "..formatRateCompact(item[3]*strength[g.slot]).." PCT",mint,228,true,0.66)
+	for i,id in ipairs(g.seats) do
+		local y=91+i*31
+		card(12,y-14,376,29,i==g.slot)
+		label(21,y,"SLOT "..i,white,68,false,0.62)
+		if id>0 then
+			tile(10+id,112,y)
+			label(133,y,spirits[id][1],white,111,false,0.67)
+		else label(104,y,"EMPTY",muted,105,false,0.65) end
+		label(377,y,math.floor(strength[i]*100).." PCT POWER",muted,124,true,0.59)
+	end
+end
+
+local function marketInfo(g)
+	local stock=g.market[g.item]
+	local value=quote(g,g.item)
+	local history=stock.prices
+	label(15,85,goods[g.item][1],themes[4],155,false,0.8)
+	label(384,85,"NEXT QUOTE  "..math.ceil(g.untilTick).."S",muted,195,true,0.64)
+	Graphics.fillRect(14,386,102,159,panel)
+	for j=1,3 do Graphics.fillRect(16,383,100+15*j,101+15*j,dim) end
+	local mid=goods[g.item][2]
+	local lastY=0
+	for j,p in ipairs(history) do
+		local x=25+(historySize-#history+j-1)*31
+		local y=154-math.floor((p/mid-0.5)*30)
+		local tint=(j==1 or p>=history[j-1]) and mint or red
+		if j>1 then
+			Graphics.fillRect(x-31,x, lastY-1,lastY+1,tint)
+			Graphics.fillRect(x-1,x+1,math.min(lastY,y)-1,math.max(lastY,y)+1,tint)
+		end
+		Graphics.fillRect(x-2,x+2,y-2,y+2,tint)
+		lastY=y
+	end
+	detail(176,"SHARE PRICE",formatNumberCompact(value))
+	local net=stock.held*value-stock.paid
+	detail(198,net<0 and "OPEN LOSS" or "OPEN PROFIT",formatNumberCompact(math.abs(net)),net<0 and red or mint)
+end
+
+local tips={"Y  SEED    D-PAD  PLOT    A  PLANT OR PICK","UP DOWN  SPELL    A  CAST",
+	"LEFT RIGHT  SLOT    UP DOWN  SPIRIT","UP DOWN  STOCK    START  LOT    5 PCT BUY FEE"}
+function Mini.drawTop()
+	local g=Run.games
+	local page=g.page
+	Graphics.fillRect(0,399,0,239,ink)
+	Graphics.drawPartialImage(0,0,0,(page-1)*68,400,68,shop.MiniScenes)
+	label(14,20,rooms[page],themes[page],205,false,1.02)
+	label(14,49,formatNumberCompact(COOKIE.count).." COOKIES",white,193,false,0.71)
+	if not Mini.unlocked(page) then
+		label(20,107,"BUY A "..catalog[buildings[page]][1],amber,355,false,0.89)
+		label(20,141,"UNLOCK THIS GAME FOR THE RUN",white,357,false,0.68)
+		label(20,179,"B  GO BACK",muted,354,false,0.64)
+	elseif page==1 then gardenInfo(g)
+	elseif page==2 then magicInfo(g)
+	elseif page==3 then templeInfo(g)
+	else marketInfo(g) end
+	Graphics.fillRect(0,399,212,239,panel)
+	local tip=Mini.unlocked(page) and tips[page] or "L AND R  SWITCH GAMES"
+	if Run.readOnly then tip="SAVE UNREADABLE"
+	elseif Run.saveFailed then tip="SAVE FAILED"
+	elseif g.messageTime>0 then tip=g.message end
+	label(12,226,tip,(Run.readOnly or Run.saveFailed) and red or themes[page],375,false,0.63)
+end
+
+local function gardenBoard(g)
+	for i=1,9 do
+		local x,y=8+(i-1)%3*56,44+math.floor((i-1)/3)*56
+		card(x,y,52,52,i==g.plot)
+		Graphics.drawPartialImage(x+4,y+4,0,48,44,44,shop.MiniIcons)
+		local p=g.plots[i]
+		if p then
+			local ratio=1-p.left/crops[p.kind][2]
+			tile(p.left==0 and p.kind or (ratio<0.5 and 4 or 5),x+26,y+23)
+			bar(x+6,y+41,40,ratio,p.left==0 and amber or mint)
+		else tile(6,x+26,y+25) end
+	end
+	for i,item in ipairs(crops) do
+		local y=44+(i-1)*56
+		card(184,y,128,52,g.seed==i)
+		tile(i,201,y+25)
+		label(217,y+15,item[1],white,89,false,0.61)
+		label(217,y+35,formatNumberCompact(math.ceil(plantRate()*item[3])),amber,88,false,0.6)
+	end
+end
+
+local function spellList(g)
+	for i,item in ipairs(spells) do
+		local y=43+(i-1)*33
+		card(8,y,304,31,g.item==i)
+		tile(i+6,27,y+15)
+		label(46,y+15,item[1],white,193,false,0.67)
+		label(301,y+15,tostring(item[2]),g.mana>=item[2] and mint or muted,51,true,0.69)
+	end
+	card(8,177,304,31,false)
+	label(18,192,"A  CAST",themes[2],108,false,0.68)
+	label(300,192,math.floor(g.mana).." MANA",white,143,true,0.65)
+end
+
+local function spiritBoard(g)
+	for i,id in ipairs(g.seats) do
+		local x=8+(i-1)*102
+		card(x,44,100,48,g.slot==i)
+		tile(id==0 and 6 or 10+id,x+21,68)
+		label(x+39,68,"SLOT "..i,white,55,false,0.56)
+	end
+	for i,item in ipairs(spirits) do
+		local x=8+(i-1)*61
+		card(x,100,59,68,g.item==i)
+		tile(10+i,x+29,123)
+		label(x+5,150,item[1],white,49,false,0.54)
+	end
+	card(8,177,304,31,false)
+	label(18,192,g.seats[g.slot]==g.item and "A  REMOVE" or "A  ASSIGN",amber,133,false,0.68)
+	label(301,192,spirits[g.item][1],white,146,true,0.69)
+end
+
+local function orderBook(g)
+	for i,item in ipairs(goods) do
+		local y=43+(i-1)*34
+		card(8,y,304,32,g.item==i)
+		tile(15+i,27,y+16)
+		label(45,y+16,item[1],white,90,false,0.64)
+		label(217,y+16,formatNumberCompact(quote(g,i)),mint,82,true,0.62)
+		label(302,y+16,"X"..g.market[i].held,white,68,true,0.64)
+	end
+	card(8,147,304,28,false)
+	label(18,161,"START  LOT X"..g.lot,themes[4],154,false,0.63)
+	label(302,161,"MAX 100",muted,110,true,0.59)
+	local amount=quote(g,g.item)*g.lot
+	card(8,178,149,30,false)
+	card(163,178,149,30,false)
+	label(14,193,"A BUY  "..formatNumberCompact(math.ceil(amount*1.05)),mint,137,false,0.63)
+	label(169,193,"Y SELL  "..formatNumberCompact(amount),amber,137,false,0.63)
+end
+
+function Mini.drawBottom()
+	local g=Run.games
+	Graphics.fillRect(0,319,0,239,ink)
+	for i,name in ipairs(tabs) do
+		local x=(i-1)*80
+		card(x+1,2,78,35,i==g.page)
+		label(x+8,19,name,i==g.page and white or muted,65,false,0.6)
+	end
+	if not Mini.unlocked(g.page) then
+		local building=buildings[g.page]
+		local names={"Grow and harvest crops","Spend mana on spells","Assign passive bonuses","Trade three ingredients"}
+		Graphics.drawImageExtended(160,91,50*(building-2),0,50,50,0,1.4,1.4,shop.ObjectsSheet)
+		label(22,151,names[g.page],themes[g.page],274,false,0.7)
+		label(22,183,"PRICE  "..formatNumberCompact(catalog[building][2]),white,274,false,0.65)
+	elseif g.page==1 then gardenBoard(g)
+	elseif g.page==2 then spellList(g)
+	elseif g.page==3 then spiritBoard(g)
+	else orderBook(g) end
+	label(9,226,"L R  GAMES",muted,97,false,0.55)
+	label(225,226,formatRateCompact(CpS).." CPS",white,111,true,0.56)
+	label(310,226,"B BACK",mint,64,true,0.64)
+end
+
 local function drawSplash()
 	-- Shift the port credit up, keeping both credits under the same fade.
 	Graphics.fillRect(0,400,0,240,white)
@@ -1302,7 +1915,7 @@ local function drawAscension()
 	if Run.confirm then
 		label(20,61,"START A NEW BAKERY",amber,355,false,0.9)
 		label(20,92,"RESET COOKIES AND BUILDINGS",white,355,false,0.72)
-		label(20,114,"RESET SHOP AND CURSOR UPGRADES",white,355,false,0.72)
+		label(20,114,"RESET SHOP  PERKS AND MINIGAMES",white,355,false,0.72)
 		label(20,146,"KEEP STATS  MILK  LUMPS AND LEVELS",mint,355,false,0.66)
 		label(20,167,"KEEP PERMANENT AND EVENT BONUSES",mint,355,false,0.66)
 		label(20,192,"GAIN "..gain.." PRESTIGE AND "..gain..(gain==1 and " CHIP" or " CHIPS"),amber,355,false,0.7)
@@ -1439,7 +2052,11 @@ local function drawHud()
 	elseif Run.stats then caption="START  LEGACY"
 	elseif status=="SELL menu" then caption="SELL  X1"
 	elseif CURSOR_SUBITEM_INDEX>0 then caption="UPGRADE  "..CURSOR_SUBITEM_INDEX end
-	label(311,13,caption,amber,181,true,0.68)
+	if Run.legacy==0 then
+		Graphics.fillRect(113,206,1,25,panel)
+		label(126,13,"GAMES",mint,71,false,0.68)
+	end
+	label(311,13,caption,amber,Run.legacy==0 and 98 or 181,true,0.68)
 	if Run.confirm then return end
 	drawPickups()
 	if Run.goldLife>0 then drawGolden() end
@@ -1714,24 +2331,29 @@ while System.mainLoop() do
 		if SHINE.rot >= 2*pi then SHINE.rot = SHINE.rot-2*pi end
 		CURSOR.rot=CURSOR.rot+CURSOR.speed
 		if CURSOR.rot >= 2*pi then CURSOR.rot = CURSOR.rot-2*pi end
-		if not Run.confirm then
+		if not Run.confirm and not Run.roomFrame then
 			alternativeclick()
 			if not Run.pickupTouch then TOUCHCHECK() end
 		end
 		checkGoals()
 		Graphics.initBlend(TOP_SCREEN)
-		if Run.stats then drawStats() else drawShop() end
+		if Run.games.page>0 then Mini.drawTop()
+		elseif Run.stats then drawStats() else drawShop() end
 		Graphics.termBlend()
 		Graphics.initBlend(BOTTOM_SCREEN)
-		Graphics.drawImage(0, 0, BackgroundBottom)
-		Graphics.drawRotateImage(160, 120, Shine, SHINE.rot)
-		Graphics.drawRotateImage(160, 120, Shine, -SHINE.rot)
-		Graphics.drawImageExtended(160, 120, 0, 0, 128, 128 ,0, COOKIE.size,COOKIE.size, Cookie)
-		drawTapPopups()
-		Graphics.drawImage(0, 0, Gradient)
-		if not Run.confirm then ScreenButton(250,205,1,"MENU1") end
-		Cursor()
-		drawHud()
+		if Run.games.page>0 then
+			Mini.drawBottom()
+		else
+			Graphics.drawImage(0, 0, BackgroundBottom)
+			Graphics.drawRotateImage(160, 120, Shine, SHINE.rot)
+			Graphics.drawRotateImage(160, 120, Shine, -SHINE.rot)
+			Graphics.drawImageExtended(160, 120, 0, 0, 128, 128 ,0, COOKIE.size,COOKIE.size, Cookie)
+			drawTapPopups()
+			Graphics.drawImage(0, 0, Gradient)
+			if not Run.confirm and not Run.pickupTouch then ScreenButton(250,205,1,"MENU1") end
+			Cursor()
+			drawHud()
+		end
 		Graphics.termBlend()
 		if Timer.getTime(GetBattery)/60000>=1 then
 			Timer.reset(GetBattery)
@@ -1819,7 +2441,8 @@ while System.mainLoop() do
 		if cookieshowery>512 then cookieshowery=0 end
 		Graphics.drawImage(0, 0, menugradient)
 		Graphics.fillRect(0,400,0,240,ink)
-		label(22,20,"CONTROLS  V"..version,amber,340)
+		label(22,20,"CONTROLS  V"..version,amber,174)
+		label(378,20,"B SELECT  GAMES",mint,166,true,0.64)
 		statRow(0,"TAP COOKIE","TOUCH  X  L  R")
 		statRow(1,"SELECT BUILDING","UP  DOWN")
 		statRow(2,"PAD UP DOWN","SCROLL SCENES")

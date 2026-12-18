@@ -1,6 +1,6 @@
-# 3DS Cookie Clicker v1.4
+# 3DS Cookie Clicker v1.5 · Legacy
 
-**Back up `/ccsave.sav` on the SD card before playing.** The first load converts older saves to the v1.4 format. Versions through v1.3.2 cannot read the new format. The rotating backup is temporary, so keep a separate copy if you want to go back.
+**Back up `/ccsave.sav` on the SD card before playing.** The first load converts older saves to the v1.5 format. Versions through v1.4 cannot read the new format. The rotating backup is temporary, so keep a separate copy if you want to go back.
 
 ## Open Legacy
 
@@ -15,6 +15,8 @@ The first prestige level unlocks at **1 trillion lifetime cookies**. The second 
 3. Press **START** to confirm a new bakery. The game saves the old run before writing the new one.
 
 Ascension clears the cookie balance, buildings, ordinary shop upgrades, cursor perks and temporary boosts. Lifetime statistics, achievements, milk, sugar, building levels, seasonal finds and permanent upgrades carry over. Each new level adds 1% of base production and one chip. Spending chips keeps the prestige bonus. **Reset in Options clears everything**, including permanent progress.
+
+In v1.5, ascension also resets all four [minigames](Minigames.md). Harvest ripe crops and sell shares before ascending if you want the earnings to count toward prestige.
 
 ## Permanent upgrades
 
